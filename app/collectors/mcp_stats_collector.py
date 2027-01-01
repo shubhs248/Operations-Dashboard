@@ -7,12 +7,9 @@ import json
 import logging
 from datetime import datetime, timedelta
 
-import requests
-import urllib3
-
 from app import config, cache
+from app.http_client import create_http_session
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger = logging.getLogger(__name__)
 
 GRAFANA_STATS_URL = None
@@ -31,10 +28,7 @@ def _get_config():
 
 
 def _session():
-    s = requests.Session()
-    s.verify = False
-    s.trust_env = False
-    return s
+    return create_http_session(trust_env=False)
 
 
 def _ds_query(bucket_aggs: list, metrics: list, query: str = "", time_from: str = "now-30d", time_to: str = "now"):

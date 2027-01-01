@@ -2,12 +2,8 @@
 import logging
 from datetime import datetime
 
-import requests
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 from app import config, cache
+from app.http_client import create_http_session
 
 logger = logging.getLogger(__name__)
 
@@ -20,10 +16,7 @@ def _headers():
 
 
 def _session():
-    s = requests.Session()
-    s.verify = False
-    s.trust_env = False
-    return s
+    return create_http_session(trust_env=False)
 
 
 # ── User Login Tracking ──

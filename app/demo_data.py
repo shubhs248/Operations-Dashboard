@@ -13,6 +13,7 @@ import random
 from datetime import datetime, timezone, timedelta
 
 from app import cache
+from app.metrics import DEMO_MODE_GAUGE, update_fleet_metrics
 
 # Effectively "never expires" during a demo session.
 _TTL = 10 * 365 * 24 * 3600
@@ -340,3 +341,6 @@ def seed_demo_cache():
     cache.set("chatops:channels:production", c, ttl=_TTL)
     cache.set("chatops:mcp:production", m, ttl=_TTL)
     cache.set("chatops:health", h, ttl=_TTL)
+
+    DEMO_MODE_GAUGE.set(1)
+    update_fleet_metrics(servers)

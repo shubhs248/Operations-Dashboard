@@ -13,17 +13,18 @@ Token flow:
      token immediately.
 """
 import logging
+import os
 import re
 import threading
 import time
-from datetime import datetime, timezone
-from urllib.parse import urlparse, parse_qs, urlencode
+from urllib.parse import urlparse
 
 import requests
-import urllib3
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+from app.http_client import get_ssl_verify
+
 logger = logging.getLogger(__name__)
+_INCLUSTER_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 
 _lock = threading.Lock()
 _current_token: str = ""
@@ -83,7 +84,7 @@ def _request_token(oauth_url: str, username: str, password: str) -> tuple[str, i
             params=params,
             auth=(username, password),
             headers={"X-CSRF-Token": "1"},
-            verify=False,
+            verify=get_ssl_verify(),
             allow_redirects=False,
             timeout=30,
         )
@@ -143,15 +144,33 @@ def init(api_url: str, static_token: str, sa_user: str, sa_password: str,
             with _lock:
                 _current_token = static_token
     else:
-        logger.info("OCP token manager: no SA credentials, using static OCP_TOKEN")
+        token = static_token
+        if not token and os.path.isfile(_INCLUSTER_TOKEN_PATH):
+            try:
+                with open(_INCLUSTER_TOKEN_PATH, "r", encoding="utf-8") as f:
+                    token = f.read().strip()
+                logger.info("OCP token manager: loaded mounted in-cluster ServiceAccount token")
+            except OSError as e:
+                logger.warning("Failed reading in-cluster SA token: %s", e)
+        else:
+            logger.info("OCP token manager: no SA credentials, using static OCP_TOKEN")
         with _lock:
-            _current_token = static_token
+            _current_token = token
+            _token_acquired_at = time.time()
 
 
 def get_token() -> str:
-    """Return the current valid bearer token."""
+    """Return the current valid bearer token (re-reading mounted K8s projected token if present)."""
     with _lock:
-        return _current_token
+        if _current_token:
+            return _current_token
+    if os.path.isfile(_INCLUSTER_TOKEN_PATH):
+        try:
+            with open(_INCLUSTER_TOKEN_PATH, "r", encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            pass
+    return ""
 
 
 def force_refresh() -> str:

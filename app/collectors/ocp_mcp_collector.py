@@ -9,12 +9,9 @@ import base64
 from datetime import datetime, timedelta
 from collections import defaultdict
 
-import requests
-import urllib3
-
 from app import config, cache, database
+from app.http_client import create_http_session
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger = logging.getLogger(__name__)
 
 # Log line patterns — flexible enough for both log formats:
@@ -77,11 +74,7 @@ def _get_ocp_config():
 
 
 def _session(token: str):
-    s = requests.Session()
-    s.verify = False
-    s.trust_env = False
-    s.headers["Authorization"] = f"Bearer {token}"
-    return s
+    return create_http_session(bearer_token=token, trust_env=False)
 
 
 _EXTRA_NS_ALIASES = {

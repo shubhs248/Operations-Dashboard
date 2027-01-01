@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from app import cache, database
 from app.config import get_settings
+from app.metrics import update_fleet_metrics
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -78,7 +79,7 @@ def _health_status(pod: dict) -> str:
 _bg_status_collecting = set()
 
 @router.get("/status")
-async def mcp_status(days: int = Query(1)):
+def mcp_status(days: int = Query(1, ge=1, le=3)):
     """Return OCP pod health for all MCP tool deployments."""
     days = max(1, min(days, 3))
     cache_key = f"mcp:ocp_status_{days}"
@@ -209,6 +210,7 @@ def _collect_ocp_server_status(days: int = 1):
 
     result = {"servers": servers, "summary": summary}
     if servers:
+        update_fleet_metrics(servers)
         cache.set(f"mcp:ocp_status_{days}", result, ttl=900)
         try:
             database.save_snapshot("ocp_status", {"servers": servers, "summary": summary})
@@ -321,7 +323,7 @@ def _empty_summary():
 
 
 @router.get("/metrics")
-async def mcp_metrics():
+def mcp_metrics():
     cached = cache.get("mcp:ocp_status_1")
     if cached:
         return cached.get("summary", _empty_summary())
@@ -329,6 +331,6 @@ async def mcp_metrics():
 
 
 @router.get("/tools")
-async def mcp_tools():
+def mcp_tools():
     data = cache.get("mcp:tools")
     return {"tools": data or []}

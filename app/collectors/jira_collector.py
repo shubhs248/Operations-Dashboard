@@ -2,12 +2,8 @@
 import logging
 from datetime import datetime
 
-import requests
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 from app import config, cache
+from app.http_client import create_http_session
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +104,7 @@ def collect_jira_data():
     full_jql = "({}) AND created >= -365d ORDER BY created DESC".format(project_jql)
     logger.info("Jira JQL: %s", full_jql)
 
-    session = requests.Session()
-    session.verify = False
-    session.trust_env = False
+    session = create_http_session(trust_env=False)
     _get_auth(session)
     issues = _jira_search(
         session,

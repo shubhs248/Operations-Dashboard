@@ -2,10 +2,11 @@
 import logging
 from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from app import cache
 from app.config import get_settings
+from app.security import verify_admin_key
 from app.collectors.mcp_stats_collector import collect_mcp_stats
 from app.collectors.ocp_mcp_collector import (
     collect_ocp_mcp_stats, _get_ocp_config, _session, _discover_pods,
@@ -208,7 +209,7 @@ def _get_data(days: int, application: str = ""):
 
 
 @router.get("/summary")
-async def mcp_stats_summary(
+def mcp_stats_summary(
     days: int = Query(None),
     date_from: str = Query(None, alias="from"),
     date_to: str = Query(None, alias="to"),
@@ -231,7 +232,7 @@ async def mcp_stats_summary(
 
 
 @router.get("/daily")
-async def mcp_stats_daily(
+def mcp_stats_daily(
     days: int = Query(None),
     date_from: str = Query(None, alias="from"),
     date_to: str = Query(None, alias="to"),
@@ -243,7 +244,7 @@ async def mcp_stats_daily(
 
 
 @router.get("/applications")
-async def mcp_stats_by_application(
+def mcp_stats_by_application(
     days: int = Query(None),
     date_from: str = Query(None, alias="from"),
     date_to: str = Query(None, alias="to"),
@@ -254,7 +255,7 @@ async def mcp_stats_by_application(
 
 
 @router.get("/functions")
-async def mcp_stats_by_function(
+def mcp_stats_by_function(
     days: int = Query(None),
     date_from: str = Query(None, alias="from"),
     date_to: str = Query(None, alias="to"),
@@ -266,7 +267,7 @@ async def mcp_stats_by_function(
 
 
 @router.get("/discover")
-async def mcp_discover_tools():
+def mcp_discover_tools(_admin: bool = Depends(verify_admin_key)):
     """Diagnostic: show which OCP namespaces/pods are reachable per tool, including log access test."""
     from app.collectors.ocp_mcp_collector import _fetch_pod_logs
     cfg = _get_ocp_config()
@@ -298,7 +299,7 @@ async def mcp_discover_tools():
 
 
 @router.get("/users")
-async def mcp_stats_top_users(
+def mcp_stats_top_users(
     days: int = Query(None),
     date_from: str = Query(None, alias="from"),
     date_to: str = Query(None, alias="to"),
@@ -313,10 +314,18 @@ async def mcp_stats_top_users(
 
 
 @router.get("/diagnostics")
-async def mcp_diagnostics(days: int = Query(1)):
-    """Real-time diagnostic snapshot: pod age, restarts, log volume, and parsed
-    event counts per tool.  Never cached -- always runs fresh queries."""
+def mcp_diagnostics(
+    days: int = Query(1, ge=1, le=3),
+    is_admin: bool = Depends(verify_admin_key),
+):
+    """Diagnostic snapshot: pod age, restarts, log volume, and parsed event counts.
+    Protected by ADMIN_API_KEY when set; short-TTL cached (30s) when unauthenticated."""
     days = max(1, min(days, 3))
+    diag_cache_key = f"mcp:diagnostics_{days}"
+    if not is_admin:
+        cached_diag = cache.get(diag_cache_key)
+        if cached_diag:
+            return cached_diag
     cfg = _get_ocp_config()
     if not cfg["token"]:
         return {"error": "OCP token not configured"}
@@ -415,7 +424,7 @@ async def mcp_diagnostics(days: int = Query(1)):
 
         tools_report.append(tool_entry)
 
-    return {
+    payload = {
         "collected_at": datetime.now(timezone.utc).isoformat(),
         "period_days": days,
         "token_status": "ok" if token_ok else "EXPIRED_OR_INVALID",
@@ -428,3 +437,5 @@ async def mcp_diagnostics(days: int = Query(1)):
             "errors": errors,
         },
     }
+    cache.set(diag_cache_key, payload, ttl=30)
+    return payload

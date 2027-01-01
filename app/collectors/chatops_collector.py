@@ -6,13 +6,10 @@ Requires OCP_CHATOPS_TOKEN (or SA credentials) to be configured.
 import logging
 import time
 
-import requests
-import urllib3
-
 from app import cache, database
 from app.config import get_settings
+from app.http_client import create_http_session
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger = logging.getLogger(__name__)
 
 _pod_name_cache: dict = {"name": None, "ts": 0}
@@ -38,12 +35,7 @@ def _get_chatops_token() -> str:
 
 
 def _ocp_session():
-    token = _get_chatops_token()
-    s = requests.Session()
-    s.verify = False
-    s.trust_env = False
-    s.headers["Authorization"] = f"Bearer {token}"
-    return s
+    return create_http_session(bearer_token=_get_chatops_token(), trust_env=False)
 
 
 def _discover_analytics_pod() -> str | None:

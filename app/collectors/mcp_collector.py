@@ -6,6 +6,7 @@ from datetime import datetime
 import requests
 
 from app import config, cache
+from app.http_client import create_http_session
 
 logger = logging.getLogger(__name__)
 
@@ -101,8 +102,7 @@ def collect_all_mcp_metrics():
         return []
 
     results = []
-    session = requests.Session()
-    session.verify = False
+    session = create_http_session(trust_env=False, retries=1)
 
     for server in servers:
         result = _probe_server(session, server)

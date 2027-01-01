@@ -13,7 +13,15 @@ class Settings(BaseSettings):
     # collectors. Lets the dashboard run with zero external systems/credentials.
     demo_mode: bool = False
 
+    # Security & API protection
+    ssl_verify: bool = True
+    ca_bundle_path: str = ""
+    admin_api_key: str = ""
+    refresh_cooldown_seconds: int = 30
+
     database_url: str = ""
+    db_pool_min: int = 1
+    db_pool_max: int = 10
     redis_url: str = ""
 
     jira_base_url: str = "https://jira"

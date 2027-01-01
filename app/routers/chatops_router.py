@@ -1,26 +1,27 @@
 """API endpoints for ChatOps Analytics data."""
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+from app.security import verify_admin_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 @router.get("/summary")
-async def chatops_summary(env: str = Query("production")):
+def chatops_summary(env: str = Query("production")):
     from app.collectors.chatops_collector import get_summary
     return get_summary(env) or {}
 
 
 @router.get("/activity")
-async def chatops_activity(env: str = Query("production")):
+def chatops_activity(env: str = Query("production")):
     from app.collectors.chatops_collector import get_activity
     return get_activity(env) or {}
 
 
 @router.get("/channels")
-async def chatops_channels(env: str = Query("production")):
+def chatops_channels(env: str = Query("production")):
     from app.collectors.chatops_collector import get_channels
     data = get_channels(env)
     if data and env in data:
@@ -29,7 +30,7 @@ async def chatops_channels(env: str = Query("production")):
 
 
 @router.get("/mcp")
-async def chatops_mcp(env: str = Query("production")):
+def chatops_mcp(env: str = Query("production")):
     from app.collectors.chatops_collector import get_mcp
     data = get_mcp(env)
     if data and env in data:
@@ -38,13 +39,13 @@ async def chatops_mcp(env: str = Query("production")):
 
 
 @router.get("/health")
-async def chatops_health():
+def chatops_health():
     from app.collectors.chatops_collector import get_health
     return get_health() or {}
 
 
 @router.get("/diagnostics")
-async def chatops_diagnostics():
+def chatops_diagnostics(_admin: bool = Depends(verify_admin_key)):
     """Test ChatOps OCP connectivity: pod discovery + all proxy URL formats."""
     from app.collectors.chatops_collector import diagnose
     return diagnose()
