@@ -1,0 +1,152 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/shubhs248/operations-dashboard
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# OpenShift compatibility mode:
+# - Omits explicit UID/fsGroup in PodSecurityContext so restricted-v2 SCC assigns namespace UIDs
+# - Optionally creates an OpenShift Route with TLS edge termination
+openshift:
+  enabled: false
+  route:
+    enabled: false
+    host: ""
+    annotations: {}
+    tls:
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+# Least-privilege cross-namespace RBAC:
+# Creates a minimal read-only ClusterRole (pods, pods/log, pods.metrics.k8s.io)
+# bound ONLY into the listed watchedNamespaces via namespace-scoped RoleBindings.
+rbac:
+  create: true
+  watchedNamespaces:
+    - nexus-mcp
+    - bitbucket-mcp
+    - artifactory-mcp
+    - jenkins-mcp
+    - ocp-mcp
+    - eaas-mcp
+
+config:
+  demoMode: false
+  logFormat: json
+  logLevel: INFO
+  sslVerify: true
+  # In-cluster Kubernetes CA bundle mounted automatically with ServiceAccount
+  caBundlePath: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+  ocpApiUrl: https://kubernetes.default.svc
+  ocpMcpTools: "nexus,bitbucket,artifactory,jenkins,ocp,eaas"
+  mcpPollIntervalSeconds: 300
+  refreshCooldownSeconds: 30
+  jiraBaseUrl: ""
+  jiraProjects: "DEVOPS,EAAS,CLOUD"
+  grafanaBaseUrl: ""
+  grafanaDashboardUids: ""
+  grafanaStatsUrl: ""
+  grafanaStatsDsUid: "mcp-elasticsearch"
+  alertEnabled: true
+  alertSmtpHost: ""
+  alertSmtpPort: 25
+  alertFrom: "platform-dashboard@example.com"
+  alertDefaultTo: ""
+  alertCc: ""
+  alertOwners: ""
+  alertCooldownHours: 6
+
+# Sensitive credentials:
+# In production, prefer ExternalSecrets / SealedSecrets via existingSecret.
+existingSecret: ""
+secrets:
+  databaseUrl: ""
+  redisUrl: ""
+  adminApiKey: ""
+  ocpToken: ""
+  ocpSaUser: ""
+  ocpSaPassword: ""
+  jiraUsername: ""
+  jiraApiToken: ""
+  grafanaApiKey: ""
+
+persistence:
+  enabled: false
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  fsGroup: 0
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 9200
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: ops-dashboard.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Prometheus Operator / OpenShift User Workload Monitoring ServiceMonitor
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+
+networkPolicy:
+  enabled: true
+  # Additional CIDR/namespace egress rules if needed; default permits DNS + HTTPS/K8s API + DB/Redis/SMTP ports
+  allowAllEgress: false
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -334,9 +334,10 @@ def mcp_diagnostics(
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=since_seconds)
 
     token_ok = True
+    probe_ns = f"{cfg['tools'][0]}-mcp" if cfg["tools"] else "default"
     try:
-        resp = sess.get(f"{cfg['api_url']}/api/v1/namespaces", timeout=10)
-        if resp.status_code in (401, 403):
+        resp = sess.get(f"{cfg['api_url']}/api/v1/namespaces/{probe_ns}/pods?limit=1", timeout=10)
+        if resp.status_code == 401:
             token_ok = False
     except Exception:
         token_ok = False

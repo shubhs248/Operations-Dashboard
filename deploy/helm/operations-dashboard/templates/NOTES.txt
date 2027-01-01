@@ -1,0 +1,17 @@
+Platform Operations Dashboard has been deployed into namespace {{ .Release.Namespace }}.
+
+1. Check readiness & metrics locally via port-forward:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "operations-dashboard.fullname" . }} 9200:{{ .Values.service.port }}
+   # UI:         http://127.0.0.1:9200
+   # Readiness:  http://127.0.0.1:9200/readyz
+   # Prometheus: http://127.0.0.1:9200/metrics
+
+{{- if and .Values.openshift.enabled .Values.openshift.route.enabled }}
+2. OpenShift Route enabled:
+   oc -n {{ .Release.Namespace }} get route {{ include "operations-dashboard.fullname" . }}
+{{- else if .Values.ingress.enabled }}
+2. Kubernetes Ingress enabled:
+{{- range $host := .Values.ingress.hosts }}
+   https://{{ $host.host }}
+{{- end }}
+{{- end }}

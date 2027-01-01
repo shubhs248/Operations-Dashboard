@@ -552,10 +552,11 @@ def collect_ocp_mcp_stats(days: int = 1, cache_key: str = "ocp_mcp_stats", tool_
         return None
 
     sess = _session(cfg["token"])
+    probe_ns = f"{cfg['tools'][0]}-mcp" if cfg["tools"] else "default"
     try:
-        resp = sess.get(f"{cfg['api_url']}/api/v1/namespaces", timeout=10)
-        if resp.status_code in (401, 403):
-            logger.warning("OCP token expired (HTTP %d) — attempting auto-refresh", resp.status_code)
+        resp = sess.get(f"{cfg['api_url']}/api/v1/namespaces/{probe_ns}/pods?limit=1", timeout=10)
+        if resp.status_code == 401:
+            logger.warning("OCP token expired (HTTP 401) — attempting auto-refresh")
             new_token = ocp_token_manager.force_refresh()
             if new_token and new_token != cfg["token"]:
                 cfg["token"] = new_token
