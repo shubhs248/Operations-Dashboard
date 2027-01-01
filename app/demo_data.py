@@ -42,14 +42,14 @@ _USERS = [
 
 
 def _iso(dt):
-    return dt.replace(tzinfo=timezone.utc).isoformat()
+    return dt.astimezone(timezone.utc).isoformat() if dt.tzinfo else dt.replace(tzinfo=timezone.utc).isoformat()
 
 
 # ── MCP pod health ──────────────────────────────────────────────
 def _build_pod_health():
     """One deliberately-critical and one warning pod so the health scoring,
     alerting story, and charts all have something to show."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     specs = [
         # tool, status, restarts, age_hours, ready, mem_pct, cpu_m, mem_mib
         ("nexus",       "up", 1,  620.0, True,  61.0, 145, 512),
@@ -110,7 +110,7 @@ def _pod_summary(servers):
         "total_cpu_millicores": sum(s["cpu_millicores"] for s in servers),
         "total_memory_mib": sum(s["memory_mib"] for s in servers),
         "total_restarts": sum(s["restarts"] for s in servers),
-        "collected_at": _iso(datetime.utcnow()),
+        "collected_at": _iso(datetime.now(timezone.utc)),
     }
 
 
@@ -160,7 +160,7 @@ def _build_mcp_stats(days):
 
     # Daily time-series
     daily_users = []
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     for i in range(days * (24 if days == 1 else 1)):
         if days == 1:
             label = f"{today}T{i:02d}:00"
@@ -177,7 +177,7 @@ def _build_mcp_stats(days):
         })
 
     return {
-        "collected_at": _iso(datetime.utcnow()),
+        "collected_at": _iso(datetime.now(timezone.utc)),
         "period_days": days,
         "total_requests": total,
         "total_tool_calls": total,
@@ -206,7 +206,7 @@ def _build_jira():
         "Add alert routing for new namespace", "Document runbook for token expiry",
     ]
     issues = []
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     for n in range(140):
         proj = random.choice(projects)
         created = now - timedelta(days=random.randint(0, 330))
@@ -233,7 +233,7 @@ def _build_grafana():
     random.seed(11)
     auth_options = [["OAuth"], ["LDAP"], ["Basic"]]
     users = []
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     for i in range(64):
         roll = random.random()
         if roll < 0.35:
@@ -268,7 +268,7 @@ def _build_grafana():
 # ── ChatOps analytics ───────────────────────────────────────────
 def _build_chatops():
     random.seed(23)
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     daily = []
     for i in range(45):
         day = today - timedelta(days=44 - i)

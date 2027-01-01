@@ -1,6 +1,6 @@
 """Collector for Jira issue data (Python 3.6+, sync requests)."""
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app import config, cache
 from app.http_client import create_http_session
@@ -95,7 +95,7 @@ def collect_jira_data():
 
     if not projects or not config.JIRA_API_TOKEN:
         logger.warning("Jira not configured (set JIRA_PROJECTS and JIRA_API_TOKEN in .env)")
-        empty = {"trends": [], "by_tool": [], "open_summary": {}, "collected_at": datetime.utcnow().isoformat() + "Z"}
+        empty = {"trends": [], "by_tool": [], "open_summary": {}, "collected_at": datetime.now(timezone.utc).isoformat()}
         cache.set("jira:all", empty, ttl=600)
         return empty
 
@@ -146,7 +146,7 @@ def collect_jira_data():
 
     result = {
         "issues": issue_records,
-        "collected_at": datetime.utcnow().isoformat() + "Z",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
     }
 
     cache.set("jira:all", result, ttl=600)

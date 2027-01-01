@@ -6,7 +6,7 @@ parses uvicorn/application log lines, and aggregates usage statistics.
 import re
 import logging
 import base64
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 
 from app import config, cache, database
@@ -572,7 +572,7 @@ def collect_ocp_mcp_stats(days: int = 1, cache_key: str = "ocp_mcp_stats", tool_
 
     since_seconds = days * 86400
     hourly = days <= 1
-    cutoff = datetime.utcnow() - timedelta(seconds=since_seconds)
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=since_seconds)
 
     all_bucket_users = defaultdict(set)
     all_bucket_calls = defaultdict(int)
@@ -644,7 +644,7 @@ def collect_ocp_mcp_stats(days: int = 1, cache_key: str = "ocp_mcp_stats", tool_
     active_tools = sorted(all_apps.keys())
 
     if hourly:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         all_hours = []
         for h in range(24):
             dt = now - timedelta(hours=23 - h)
@@ -691,7 +691,7 @@ def collect_ocp_mcp_stats(days: int = 1, cache_key: str = "ocp_mcp_stats", tool_
     }
 
     result = {
-        "collected_at": datetime.utcnow().isoformat() + "Z",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
         "period_days": days,
         "total_requests": total_calls,
         "total_tool_calls": total_calls,
@@ -776,7 +776,7 @@ def _merge_db_history(
             r["call_count"], r["tool_name"],
         )
 
-    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     merged_count = 0
     for day, users in db_matrix.items():

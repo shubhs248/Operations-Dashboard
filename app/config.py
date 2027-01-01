@@ -1,5 +1,5 @@
 """Configuration using Pydantic Settings with backward-compatible attribute access."""
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 
 
@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     app_host: str = "0.0.0.0"
     app_port: int = 9100
     debug: bool = False
+    log_format: str = "text"
+    log_level: str = "INFO"
     db_path: str = "data/dashboard.db"
 
     # Demo mode: seed the cache with realistic mock data and skip all live
@@ -66,10 +68,11 @@ class Settings(BaseSettings):
     alert_owners: str = ""
     alert_cooldown_hours: int = 6
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        extra = "ignore"
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     @property
     def jira_project_list(self) -> list[str]:

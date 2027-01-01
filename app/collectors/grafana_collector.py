@@ -1,6 +1,6 @@
 """Collector for Grafana user login tracking and dashboard panels (Python 3.6+)."""
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app import config, cache
 from app.http_client import create_http_session
@@ -36,7 +36,7 @@ def collect_grafana_users():
 
     non_admin = [u for u in all_users if not u.get("isAdmin", False)]
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     active_7d = 0
     active_30d = 0
     inactive = 0
@@ -92,7 +92,7 @@ def collect_grafana_users():
         "active_30d": active_30d,
         "inactive": inactive,
         "never_logged": never_logged,
-        "collected_at": datetime.utcnow().isoformat() + "Z",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
     }
 
     result = {"users": users_clean, "summary": summary}

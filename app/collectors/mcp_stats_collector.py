@@ -5,7 +5,7 @@ which properly handles time range filtering.
 """
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app import config, cache
 from app.http_client import create_http_session
@@ -78,7 +78,7 @@ def collect_mcp_stats(days: int = 30, cache_key: str = "mcp_stats", application:
         logger.warning("Grafana stats not configured, skipping MCP stats collection")
         return None
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     time_from = str(int((now - timedelta(days=days)).timestamp() * 1000))
     time_to = str(int(now.timestamp() * 1000))
 
@@ -124,7 +124,7 @@ def collect_mcp_stats(days: int = 30, cache_key: str = "mcp_stats", application:
     )
 
     result = {
-        "collected_at": now.isoformat() + "Z",
+        "collected_at": now.isoformat(),
         "period_days": days,
         "total_requests": 0,
         "daily_users": [],
@@ -144,7 +144,7 @@ def collect_mcp_stats(days: int = 30, cache_key: str = "mcp_stats", application:
                 values = data_values[1]
                 total = 0
                 for i, ts in enumerate(timestamps):
-                    dt = datetime.utcfromtimestamp(ts / 1000).strftime("%Y-%m-%d") if ts else ""
+                    dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d") if ts else ""
                     v = values[i] if i < len(values) else 0
                     result["daily_users"].append({"date": dt, "users": v, "requests": 0})
                     total += v

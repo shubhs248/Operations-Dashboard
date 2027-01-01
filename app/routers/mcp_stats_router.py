@@ -332,7 +332,7 @@ def mcp_diagnostics(
 
     sess = _session(cfg["token"])
     since_seconds = days * 86400
-    cutoff = datetime.utcnow() - timedelta(seconds=since_seconds)
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=since_seconds)
 
     token_ok = True
     try:

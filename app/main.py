@@ -12,6 +12,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from app.cache import clear as clear_cache, close_cache, init_cache, is_healthy as cache_health
 from app.config import get_settings
 from app.database import close_db, init_db, is_healthy as db_health
+from app.logging_config import configure_logging
 from app.metrics import (
     DEMO_MODE_GAUGE,
     HTTP_REQUEST_DURATION,
@@ -22,10 +23,8 @@ from app.metrics import (
 from app.scheduler import is_running as scheduler_running, start_scheduler, stop_scheduler
 from app.security import enforce_refresh_rate_limit, verify_admin_key
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
+_boot_settings = get_settings()
+configure_logging(_boot_settings.log_format, _boot_settings.log_level)
 logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))

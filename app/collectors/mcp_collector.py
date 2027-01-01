@@ -1,7 +1,7 @@
 """Collector for MCP server health and per-tool metrics (Python 3.6+, sync)."""
 import time
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 import requests
 
@@ -25,7 +25,7 @@ def _probe_server(session, server):
         "error_count": 0,
         "active_connections": 0,
         "tools": [],
-        "checked_at": datetime.utcnow().isoformat() + "Z",
+        "checked_at": datetime.now(timezone.utc).isoformat(),
     }
 
     try:
@@ -124,7 +124,7 @@ def collect_all_mcp_metrics():
             sum(r["latency_ms"] for r in results if r["latency_ms"]) /
             max(1, sum(1 for r in results if r["latency_ms"])), 1
         ),
-        "collected_at": datetime.utcnow().isoformat() + "Z",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
     }
     cache.set("mcp:summary", summary, ttl=config.MCP_POLL_INTERVAL + 60)
 
