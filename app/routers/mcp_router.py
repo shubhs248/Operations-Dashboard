@@ -267,11 +267,11 @@ def _fetch_pod_detail(sess, api_url, pod):
         for c_spec in data.get("spec", {}).get("containers", []):
             if c_spec.get("name") == pod["container"] or pod["container"] in c_spec.get("name", ""):
                 limits = c_spec.get("resources", {}).get("limits", {})
-                requests = c_spec.get("resources", {}).get("requests", {})
+                res_requests = c_spec.get("resources", {}).get("requests", {})
                 detail["cpu_limit"] = _parse_cpu(limits.get("cpu", ""))
-                detail["cpu_request"] = _parse_cpu(requests.get("cpu", ""))
+                detail["cpu_request"] = _parse_cpu(res_requests.get("cpu", ""))
                 detail["memory_limit"] = _parse_mem(limits.get("memory", ""))
-                detail["memory_request"] = _parse_mem(requests.get("memory", ""))
+                detail["memory_request"] = _parse_mem(res_requests.get("memory", ""))
                 break
 
         created = data.get("metadata", {}).get("creationTimestamp", "")

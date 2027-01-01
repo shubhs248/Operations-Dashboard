@@ -21,3 +21,8 @@ extend-exclude = ["static", "templates"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "B"]
 ignore = ["E501", "B008"]
+
+[tool.bandit]
+# B104: container web service binds 0.0.0.0 intentionally
+# B608: SQL table names in app/database.py resolve strictly through internal _table_for() allowlist
+skips = ["B104", "B608"]
