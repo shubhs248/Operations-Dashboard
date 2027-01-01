@@ -1,5 +1,7 @@
 #!/bin/bash
-# refresh-ocp-token.sh — Auto-refresh OCP token and restart dashboard
+# refresh-ocp-token.sh — Legacy off-cluster OCP token refresher for VM / Docker Compose hosts
+# NOTE: Not required when deployed in-cluster via Helm (mounted ServiceAccount tokens rotate automatically)
+#       or when OCP_SA_USER + OCP_SA_PASSWORD auto-refresh is configured in .env.
 # Schedule via cron: 0 */12 * * * /opt/platform-ops-dashboard/refresh-ocp-token.sh >> /var/log/ocp-token-refresh.log 2>&1
 #
 # Supports two modes:
@@ -132,9 +134,9 @@ cd "$DASHBOARD_DIR"
 docker compose down && docker compose up -d --build
 log "Container restarted"
 
-# Verify health
+# Verify readiness
 sleep 10
-HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:${APP_PORT}/api/mcp/metrics" 2>/dev/null || echo "000")
+HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:${APP_PORT}/readyz" 2>/dev/null || echo "000")
 if [ "$HTTP_CODE" = "200" ]; then
   log "Health check passed (HTTP 200)"
 else

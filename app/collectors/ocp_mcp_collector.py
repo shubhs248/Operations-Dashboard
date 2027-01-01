@@ -414,7 +414,7 @@ def _parse_logs(log_text: str, tool: str, hourly: bool = False, cutoff: datetime
 
     unique_users = sorted(user_call_count.keys())
     protocol_users = set()
-    for ts, u in auth_timeline:
+    for _ts, u in auth_timeline:
         protocol_users.add(u)
     all_seen_users = sorted(protocol_users | set(unique_users))
 

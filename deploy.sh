@@ -1,5 +1,5 @@
 #!/bin/bash
-# Deploy Platform Operations Dashboard to mcp-host.example.com (RHEL)
+# Deploy Platform Operations Dashboard to a remote Linux VM via Docker Compose
 # Usage: ./deploy.sh [--build-only]
 
 set -euo pipefail
@@ -35,9 +35,9 @@ ssh "${DEPLOY_HOST}" "cd ${DEPLOY_DIR} && docker compose build"
 echo "[4/5] Starting services..."
 ssh "${DEPLOY_HOST}" "cd ${DEPLOY_DIR} && docker compose up -d"
 
-echo "[5/5] Verifying health..."
+echo "[5/5] Verifying readiness..."
 sleep 5
-if ssh "${DEPLOY_HOST}" "curl -sf http://localhost:${DEPLOY_PORT}/api/mcp/metrics > /dev/null 2>&1"; then
+if ssh "${DEPLOY_HOST}" "curl -sf http://localhost:${DEPLOY_PORT}/readyz > /dev/null 2>&1"; then
     echo ""
     echo "=== Deployment successful ==="
     echo "Dashboard: http://${DEPLOY_HOST}:${DEPLOY_PORT}/"
