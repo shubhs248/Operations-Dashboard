@@ -1,34 +1,85 @@
-version: "3.8"
-
 services:
   dashboard:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: platform-ops-dashboard
     ports:
-      - "9200:9200"
+      - "${APP_EXTERNAL_PORT:-9200}:9200"
     volumes:
       - dashboard-data:/app/data
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - APP_PORT=9200
       - APP_HOST=0.0.0.0
       - WEB_WORKERS=1
+      - DEMO_MODE=${DEMO_MODE:-true}
+      - LOG_FORMAT=${LOG_FORMAT:-json}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     deploy:
       resources:
         limits:
-          cpus: "4.0"
-          memory: 2048M
+          cpus: "2.0"
+          memory: 1024M
         reservations:
-          cpus: "1.0"
-          memory: 512M
+          cpus: "0.25"
+          memory: 256M
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9200/api/mcp/metrics"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9200/healthz', timeout=4)",
+        ]
       interval: 30s
-      timeout: 10s
+      timeout: 5s
       retries: 3
       start_period: 15s
 
+  # Optional persistent backing services: `docker compose --profile storage up -d`
+  postgres:
+    image: postgres:16-alpine
+    container_name: platform-ops-postgres
+    profiles: ["storage"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dashboard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-platform_ops_dashboard}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-dashboard} -d $${POSTGRES_DB:-platform_ops_dashboard}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: platform-ops-redis
+    profiles: ["storage"]
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - redis-data:/data
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
 volumes:
   dashboard-data:
+  postgres-data:
+  redis-data:

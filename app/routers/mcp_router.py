@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Query
 
 from app import cache, database
-from app.config import get_settings
 from app.metrics import update_fleet_metrics
 
 logger = logging.getLogger(__name__)

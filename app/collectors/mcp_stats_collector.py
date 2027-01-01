@@ -3,7 +3,6 @@
 Uses Grafana's /api/ds/query endpoint (same as Grafana dashboards use internally)
 which properly handles time range filtering.
 """
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -137,7 +136,6 @@ def collect_mcp_stats(days: int = 30, cache_key: str = "mcp_stats", application:
     frames = _extract_frames(daily_resp)
     if frames:
         for frame in frames:
-            schema_fields = frame.get("schema", {}).get("fields", [])
             data_values = frame.get("data", {}).get("values", [])
             if len(data_values) >= 2:
                 timestamps = data_values[0]

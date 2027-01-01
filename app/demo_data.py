@@ -237,13 +237,17 @@ def _build_grafana():
     for i in range(64):
         roll = random.random()
         if roll < 0.35:
-            days_ago = random.randint(0, 7); status = "active_7d"
+            days_ago = random.randint(0, 7)
+            status = "active_7d"
         elif roll < 0.65:
-            days_ago = random.randint(8, 30); status = "active_30d"
+            days_ago = random.randint(8, 30)
+            status = "active_30d"
         elif roll < 0.9:
-            days_ago = random.randint(31, 200); status = "inactive"
+            days_ago = random.randint(31, 200)
+            status = "inactive"
         else:
-            days_ago = None; status = "never"
+            days_ago = None
+            status = "never"
         last_seen = "0001-01-01T00:00:00Z" if days_ago is None else _iso(now - timedelta(days=days_ago))
         login = f"{random.choice('abcdefghijklm')}{random.choice(_USERS)}{i}"
         users.append({

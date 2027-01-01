@@ -73,7 +73,7 @@ def _classify_tool(issue):
     text = " ".join([
         (fields.get("summary") or "").lower(),
         " ".join(c.get("name", "").lower() for c in (fields.get("components") or [])),
-        " ".join(l.lower() for l in (fields.get("labels") or [])),
+        " ".join(lbl.lower() for lbl in (fields.get("labels") or [])),
     ])
 
     for tool_name, keywords in TOOL_COMPONENT_MAPPING.items():

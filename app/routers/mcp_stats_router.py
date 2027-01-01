@@ -269,7 +269,6 @@ def mcp_stats_by_function(
 @router.get("/discover")
 def mcp_discover_tools(_admin: bool = Depends(verify_admin_key)):
     """Diagnostic: show which OCP namespaces/pods are reachable per tool, including log access test."""
-    from app.collectors.ocp_mcp_collector import _fetch_pod_logs
     cfg = _get_ocp_config()
     if not cfg["token"]:
         return {"error": "OCP token not configured"}

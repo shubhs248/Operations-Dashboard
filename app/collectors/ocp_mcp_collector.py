@@ -517,7 +517,7 @@ def _collect_tool_logs(tool, api_url, token, since_seconds, hourly, cutoff):
                     tool, pod["name"], pod["namespace"], pod["container"],
                     log_lines, parsed["total_calls"], user_detail)
         if parsed["total_calls"] == 0 and log_lines > 50:
-            sample = [l.strip() for l in log_text.splitlines()[-20:] if l.strip()]
+            sample = [ln.strip() for ln in log_text.splitlines()[-20:] if ln.strip()]
             logger.info("[%s] Zero-call pod log sample (last 20 lines):\n  %s",
                         tool, "\n  ".join(sample[-10:]))
         tool_result["total_calls"] += parsed["total_calls"]
