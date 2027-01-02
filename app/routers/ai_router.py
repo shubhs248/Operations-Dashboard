@@ -2,7 +2,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app import cache
-from app.ai_triage import AI_CACHE_KEY, generate_priority_briefing, resolve_provider
+from app.ai_triage import (
+    AI_CACHE_KEY,
+    OpsChatRequest,
+    answer_ops_question,
+    generate_priority_briefing,
+    resolve_provider,
+)
 from app.config import get_settings
 from app.security import verify_admin_key
 
@@ -25,6 +31,12 @@ def refresh_ai_priorities(_admin: bool = Depends(verify_admin_key)):
         )
     cache.delete(AI_CACHE_KEY)
     return generate_priority_briefing(force=True)
+
+
+@router.post("/chat")
+def post_ai_chat(payload: OpsChatRequest):
+    """Answer free-form operational questions grounded in live pods, tickets, and usage telemetry."""
+    return answer_ops_question(payload)
 
 
 @router.get("/status")

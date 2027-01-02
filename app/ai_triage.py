@@ -14,6 +14,7 @@ Supported providers (`LLM_PROVIDER`):
 from datetime import datetime, timezone
 import json
 import logging
+import re
 import time
 from typing import Literal
 
@@ -580,3 +581,371 @@ def generate_priority_briefing(force: bool = False) -> dict:
     update_priority_metrics(result["priorities"])
     cache.set(AI_CACHE_KEY, result, ttl=max(30, settings.llm_cache_ttl_seconds))
     return result
+
+
+# ── Grounded Conversational Ops Copilot (/api/ai/chat) ──────────────────────
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class OpsChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=8)
+
+
+class _LLMChatOutput(BaseModel):
+    answer: str = Field(description="Concise, factual SRE answer citing exact pod names, metrics, and ticket keys.")
+    citations: list[str] = Field(default_factory=list, description="Exact ticket keys (e.g. EAAS-1402) or pod/tool names referenced.")
+    suggested_tab: Literal["mcp", "mcpusage", "jira", "jira-eaas", "grafana", "chatops", ""] = ""
+
+
+class OpsChatResponse(BaseModel):
+    answer: str
+    citations: list[str]
+    suggested_tab: str
+    provider: str
+    model: str
+    llm_active: bool
+    answered_at: str
+
+
+_RE_TICKET_KEY = re.compile(r"\b([A-Z]{2,10}-\d{2,6})\b", re.IGNORECASE)
+_KNOWN_TOOLS = ("eaas", "bitbucket", "nexus", "jenkins", "artifactory", "ocp", "grafana", "chatops", "platform")
+
+
+def _lookup_all_open_and_recent_tickets() -> tuple[list[dict], dict[str, dict]]:
+    jira_data = cache.get("jira:all") or {}
+    issues = jira_data.get("issues") or []
+    by_key = {str(i.get("key", "")).upper(): i for i in issues if i.get("key")}
+    return issues, by_key
+
+
+def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) -> OpsChatResponse:
+    """Entity- and intent-aware deterministic responder grounded in live dashboard cache."""
+    q = question.strip()
+    q_low = q.lower()
+    all_issues, issues_by_key = _lookup_all_open_and_recent_tickets()
+    open_issues = [i for i in all_issues if i.get("status_category") not in ("Done", "Complete")]
+    priorities = briefing.get("priorities") or []
+    ocp_data = cache.get("mcp:ocp_status_1") or {}
+    all_pods = ocp_data.get("servers") or []
+
+    citations: list[str] = []
+    suggested_tab = ""
+    lines: list[str] = []
+
+    # 1. Exact ticket key lookup (e.g., "Tell me about EAAS-1402" or "DEVOPS-1289")
+    mentioned_keys = [m.upper() for m in _RE_TICKET_KEY.findall(q) if m.upper() in issues_by_key]
+    if mentioned_keys:
+        for key in mentioned_keys[:4]:
+            t = issues_by_key[key]
+            citations.append(key)
+            tool = (t.get("tool") or "platform").lower()
+            lines.append(
+                f"**{key}** — *{t.get('summary')}*\n"
+                f"• Status: `{t.get('status')}` · Priority: `{t.get('priority')}` · Type: `{t.get('type')}`\n"
+                f"• Tool: `{tool.upper()}` · Assignee: `{t.get('assignee', 'Unassigned')}` · Created: `{t.get('created')}`"
+            )
+            matching_pods = [p for p in signals.get("degraded_pods", []) if p.get("tool") == tool]
+            if matching_pods:
+                mp = matching_pods[0]
+                lines.append(
+                    f"• Correlated live pod signal: `{mp['name']}` is **{mp['health'].upper()}** "
+                    f"(memory `{mp.get('memory_pct')}%`, restarts `{mp.get('restarts')}`, ready `{mp.get('ready')}`)."
+                )
+        suggested_tab = "jira-eaas" if any(k.startswith(("EAAS-", "CLOUD-")) for k in mentioned_keys) else "jira"
+        return OpsChatResponse(
+            answer="\n\n".join(lines),
+            citations=citations,
+            suggested_tab=suggested_tab,
+            provider="heuristic",
+            model="sre-telemetry-index-v1",
+            llm_active=False,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    # 2. Check if asking about a specific assignee / engineer
+    assignees = {str(i.get("assignee", "")).lower(): i.get("assignee", "") for i in open_issues if i.get("assignee")}
+    matched_assignee = next((orig for low, orig in assignees.items() if low and re.search(rf"\b{re.escape(low)}\b", q_low)), None)
+    if matched_assignee or any(w in q_low for w in ("who owns", "who is assigned", "assignee", "owners", "working on")):
+        if matched_assignee:
+            owned = [i for i in open_issues if str(i.get("assignee", "")).lower() == matched_assignee.lower()]
+            lines.append(f"`{matched_assignee}` currently owns **{len(owned)} open ticket(s)**:")
+            for t in owned[:6]:
+                citations.append(t["key"])
+                lines.append(f"• **{t['key']}** (`{t['priority']}` · `{t['status']}`) — {t['summary']}")
+            suggested_tab = "jira"
+        else:
+            crit_open = [
+                i for i in open_issues
+                if i.get("priority") in ("Blocker", "Critical", "Highest", "Major")
+            ][:6]
+            lines.append(f"Active high-priority incident & bug ownership (**{len(crit_open)} top items**):")
+            for t in crit_open:
+                citations.append(t["key"])
+                lines.append(
+                    f"• **{t['key']}** (`{t['priority']}`, `{t.get('tool', '').upper()}`) → assigned to `{t.get('assignee', 'Unassigned')}` — {t['summary']}"
+                )
+            suggested_tab = "jira"
+        return OpsChatResponse(
+            answer="\n".join(lines),
+            citations=citations[:6],
+            suggested_tab=suggested_tab,
+            provider="heuristic",
+            model="sre-telemetry-index-v1",
+            llm_active=False,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    # 3. Check if asking about a specific tool (eaas, bitbucket, jenkins, nexus, artifactory, ocp, chatops, grafana)
+    mentioned_tools = [t for t in _KNOWN_TOOLS if re.search(rf"\b{re.escape(t)}\b", q_low)]
+    if mentioned_tools:
+        tool = mentioned_tools[0]
+        if tool == "chatops":
+            ch = signals.get("chatops", {})
+            unhealthy = ch.get("unhealthy_services") or []
+            status_txt = "degraded" if unhealthy else "healthy (`Running`)"
+            lines.append(
+                f"**ChatOps Assistant Status:** Backing pods are {status_txt} serving `{ch.get('unique_users', 0)}` active users."
+            )
+            lines.append(
+                f"• Trailing 30d HTTP `5xx` count: **{ch.get('errors_5xx', 0)}** (typically triggered by upstream MCP timeouts during peak hours)."
+            )
+            suggested_tab = "chatops"
+        elif tool == "grafana":
+            gf = signals.get("grafana", {})
+            dormant = (gf.get("inactive") or 0) + (gf.get("never_logged") or 0)
+            lines.append(
+                f"**Grafana Adoption & Access:** `{gf.get('active_7d', 0)}` users active in 7d out of `{gf.get('total_users', 0)}` non-admin accounts."
+            )
+            lines.append(
+                f"• Governance signal: **{dormant} dormant accounts** (`{gf.get('inactive', 0)}` inactive >30d, `{gf.get('never_logged', 0)}` never logged in) eligible for access cleanup."
+            )
+            suggested_tab = "grafana"
+        else:
+            tool_pods = [p for p in all_pods if (p.get("tool") or "").lower() == tool]
+            tool_tickets = [i for i in open_issues if (i.get("tool") or "").lower() == tool]
+            calls_24h = signals.get("app_calls_24h", {}).get(tool, 0)
+            degraded = [p for p in tool_pods if p.get("health") != "healthy" or not p.get("ready", True)]
+            health_str = f"{len(degraded)} degraded / {len(tool_pods)} total pod(s)" if degraded else f"all {len(tool_pods)} pod(s) healthy"
+            lines.append(f"**{tool.upper()} Operational Snapshot** — {health_str} · `{calls_24h}` calls/24h:")
+            for p in tool_pods:
+                lines.append(
+                    f"• Pod `{p['name']}`: **{p['health'].upper()}** · mem `{p.get('memory_mib')}/{p.get('memory_limit')} MiB ({p.get('memory_pct')}%)` · restarts `{p.get('restarts')}` · ready `{p.get('ready')}`"
+                )
+            if tool_tickets:
+                lines.append(f"\n**Open {tool.upper()} Tickets ({len(tool_tickets)}):**")
+                for t in tool_tickets[:4]:
+                    citations.append(t["key"])
+                    lines.append(f"• **{t['key']}** (`{t['priority']}` · `{t['type']}`) — {t['summary']} (`{t['assignee']}`)")
+            else:
+                lines.append(f"\n• Zero open Jira tickets currently tagged for `{tool.upper()}`.")
+            suggested_tab = "mcp" if degraded else ("jira-eaas" if tool in ("eaas", "ocp") else "jira")
+
+        return OpsChatResponse(
+            answer="\n".join(lines),
+            citations=citations[:6],
+            suggested_tab=suggested_tab,
+            provider="heuristic",
+            model="sre-telemetry-index-v1",
+            llm_active=False,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    # 4. Ticket / Incident / Bug backlog queries
+    if any(w in q_low for w in ("ticket", "jira", "incident", "bug", "backlog", "support", "issue")):
+        crit_tickets = [
+            i for i in open_issues
+            if i.get("priority") in ("Blocker", "Critical", "Highest", "Major")
+        ]
+        lines.append(
+            f"There are **{len(open_issues)} open tickets** across `DEVOPS`, `EAAS`, and `CLOUD` "
+            f"(**{len(crit_tickets)} Critical/Major**):"
+        )
+        for t in crit_tickets[:6]:
+            citations.append(t["key"])
+            lines.append(
+                f"• **{t['key']}** (`{t['priority']}` {t['type']} · `{t.get('tool', '').upper()}`) — {t['summary']} (Owner: `{t.get('assignee')}`)"
+            )
+        suggested_tab = "jira"
+        return OpsChatResponse(
+            answer="\n".join(lines),
+            citations=citations[:6],
+            suggested_tab=suggested_tab,
+            provider="heuristic",
+            model="sre-telemetry-index-v1",
+            llm_active=False,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    # 5. Pod / Memory / Restart / Cluster queries
+    if any(w in q_low for w in ("pod", "memory", "cpu", "restart", "cluster", "health", "oom", "k8s", "openshift")):
+        degraded = signals.get("degraded_pods", [])
+        sc = signals.get("signal_counts", {})
+        lines.append(
+            f"**Fleet Posture:** `{sc.get('total_pods', 0)}` monitored pods — "
+            f"**{sc.get('critical_pods', 0)} critical**, **{sc.get('warning_pods', 0)} warning**."
+        )
+        for p in degraded:
+            citations.append(p["name"])
+            lines.append(
+                f"• `{p['name']}` (`{p['tool'].upper()}`): **{p['health'].upper()}** — "
+                f"memory `{p.get('memory_mib')}/{p.get('memory_limit')} MiB ({p.get('memory_pct')}%)`, "
+                f"restarts `{p.get('restarts')}`, ready `{p.get('ready')}`, blast radius `{p.get('daily_tool_calls')} calls/24h`."
+            )
+        if not degraded:
+            lines.append("• All running pods are within memory and restart-rate thresholds.")
+        suggested_tab = "mcp"
+        return OpsChatResponse(
+            answer="\n".join(lines),
+            citations=citations[:6],
+            suggested_tab=suggested_tab,
+            provider="heuristic",
+            model="sre-telemetry-index-v1",
+            llm_active=False,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    # 6. Usage / Traffic / Adoption queries
+    if any(w in q_low for w in ("traffic", "usage", "call", "adoption", "busiest", "popular", "function")):
+        app_calls = sorted(signals.get("app_calls_24h", {}).items(), key=lambda kv: -kv[1])
+        total_24h = sum(c for _, c in app_calls)
+        lines.append(f"**MCP Traffic (Trailing 24h):** `{total_24h}` total tool invocations across `{len(app_calls)}` services:")
+        for name, cnt in app_calls:
+            lines.append(f"• `{name.upper()}`: **{cnt}** calls")
+        suggested_tab = "mcpusage"
+        return OpsChatResponse(
+            answer="\n".join(lines),
+            citations=[],
+            suggested_tab=suggested_tab,
+            provider="heuristic",
+            model="sre-telemetry-index-v1",
+            llm_active=False,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    # 7. Default: "What should I focus on first?" / Top Ranked Briefing
+    lines.append(briefing.get("executive_summary", "Here are the top correlated operational priorities:"))
+    for item in priorities[:4]:
+        for src in item.get("sources", []):
+            for k in _RE_TICKET_KEY.findall(src):
+                if k.upper() not in citations:
+                    citations.append(k.upper())
+        lines.append(
+            f"• **#{item['rank']} [{item['priority']}] {item['title']}** — {item['impact_summary']} "
+            f"Next step: `{item['recommended_action']}`"
+        )
+    suggested_tab = priorities[0]["target_tab"] if priorities else "mcp"
+    return OpsChatResponse(
+        answer="\n".join(lines),
+        citations=citations[:6],
+        suggested_tab=suggested_tab,
+        provider="heuristic",
+        model="sre-telemetry-index-v1",
+        llm_active=False,
+        answered_at=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+_CHAT_SYSTEM_PROMPT = """You are the embedded Principal SRE Copilot inside the Platform Operations Dashboard.
+Answer the engineer's question concisely using ONLY the live telemetry, pod metrics, and Jira tickets provided in the JSON context.
+Rules:
+- Cite exact Jira ticket keys (e.g. EAAS-1402, DEVOPS-1289), pod names, assignees, and metric numbers from the context. Never invent keys or numbers.
+- Format clearly using short bullet points (`• `) and inline backticks for commands, pod names, and metrics.
+- Populate `citations` with any referenced Jira ticket keys and `suggested_tab` with the most relevant dashboard tab ("mcp", "mcpusage", "jira", "jira-eaas", "grafana", "chatops", or "")."""
+
+
+def answer_ops_question(req: OpsChatRequest) -> dict:
+    """Answer an engineer's question about live issues/tickets via configured LLM or grounded SRE fallback."""
+    signals = collect_cross_system_signals()
+    briefing = generate_priority_briefing(force=False)
+    provider, model = resolve_provider()
+
+    if provider == "heuristic":
+        return answer_ops_question_heuristic(req.question, signals, briefing).model_dump()
+
+    settings = get_settings()
+    chat_context = {
+        "executive_summary": briefing.get("executive_summary"),
+        "ranked_priorities": briefing.get("priorities"),
+        "signals": signals,
+    }
+    history_txt = "\n".join(f"{t.role.upper()}: {t.content}" for t in req.history[-6:])
+    prompt_input = (
+        f"Live dashboard telemetry JSON:\n{json.dumps(chat_context, default=str)}\n\n"
+        + (f"Recent conversation:\n{history_txt}\n\n" if history_txt else "")
+        + f"Engineer question: {req.question}"
+    )
+
+    start = time.perf_counter()
+    try:
+        if provider == "gemini":
+            base_url = settings.gemini_api_base_url.rstrip("/")
+            session = create_http_session(trust_env=True, retries=1)
+            resp = session.post(
+                f"{base_url}/interactions",
+                headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
+                json={
+                    "model": model,
+                    "system_instruction": _CHAT_SYSTEM_PROMPT,
+                    "input": prompt_input,
+                    "store": False,
+                    "response_format": {
+                        "type": "text",
+                        "mime_type": "application/json",
+                        "schema": _LLMChatOutput.model_json_schema(),
+                    },
+                },
+                timeout=settings.llm_timeout_seconds,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+            raw_json = body.get("output_text") or "".join(
+                part.get("text", "")
+                for step in (body.get("steps") or [])
+                if step.get("type") == "model_output"
+                for part in (step.get("content") or [])
+                if part.get("type") == "text"
+            )
+            parsed = _LLMChatOutput.model_validate_json(raw_json.strip())
+        else:
+            base_url = (settings.llm_base_url or "https://api.openai.com/v1").rstrip("/")
+            session = create_http_session(bearer_token=settings.llm_api_key, trust_env=True, retries=1)
+            schema_hint = json.dumps(_LLMChatOutput.model_json_schema())
+            resp = session.post(
+                f"{base_url}/chat/completions",
+                json={
+                    "model": model,
+                    "temperature": 0.1,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": f"{_CHAT_SYSTEM_PROMPT}\nRespond ONLY with JSON matching:\n{schema_hint}"},
+                        {"role": "user", "content": prompt_input},
+                    ],
+                },
+                timeout=settings.llm_timeout_seconds,
+            )
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            parsed = _LLMChatOutput.model_validate_json(_extract_json_object(content))
+
+        LLM_LATENCY_SECONDS.labels(provider=provider, model=model).observe(time.perf_counter() - start)
+        LLM_REQUESTS_TOTAL.labels(provider=provider, model=model, status="success").inc()
+        return OpsChatResponse(
+            answer=parsed.answer,
+            citations=parsed.citations[:6],
+            suggested_tab=parsed.suggested_tab,
+            provider=provider,
+            model=model,
+            llm_active=True,
+            answered_at=datetime.now(timezone.utc).isoformat(),
+        ).model_dump()
+    except Exception as e:
+        LLM_LATENCY_SECONDS.labels(provider=provider, model=model).observe(time.perf_counter() - start)
+        LLM_REQUESTS_TOTAL.labels(provider=provider, model=model, status="fallback").inc()
+        logger.warning("Ops AI chat (%s/%s) failed (%s) — using grounded heuristic responder", provider, model, e)
+        fallback = answer_ops_question_heuristic(req.question, signals, briefing)
+        fallback.provider = f"{provider}_fallback"
+        return fallback.model_dump()

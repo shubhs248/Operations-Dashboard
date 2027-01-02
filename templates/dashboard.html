@@ -11,7 +11,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-<link rel="stylesheet" href="/static/css/dashboard.css?v=24">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=25">
 </head>
 <body>
 
@@ -103,21 +103,19 @@
         </div>
       </div>
       <div class="tb-right">
-        <div class="theme-toggle" id="themeToggle" onclick="toggleTheme()">
-          <span id="themeIcon">🌙</span>
+        <div class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Switch color theme">
+          <span id="themeIcon" style="display:inline-flex;align-items:center"></span>
           <div class="tt-label" id="themeLabel">Dark</div>
         </div>
-        <div class="refresh-badge" id="refreshBadge" onclick="refreshAll()">
-          <span style="font-size:18px">&#x21bb;</span>
-          <div>
-            <div class="rb-label">Last Refreshed</div>
-            <div class="rb-time" id="refreshTime">—</div>
-          </div>
+        <div class="refresh-badge" id="refreshBadge" onclick="refreshAll()" title="Refresh all telemetry">
+          <span style="font-size:14px;opacity:.75">&#x21bb;</span>
+          <span class="rb-label">Synced</span>
+          <span class="rb-time" id="refreshTime">—</span>
         </div>
-        <div id="autoRefreshToggle" onclick="toggleAutoRefresh()" style="display:flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:11px;border:1px solid var(--border-color);background:var(--bg-card-flat);user-select:none" title="Toggle auto-refresh">
-          <span id="autoRefreshDot" style="width:8px;height:8px;border-radius:50%;background:var(--status-green);flex-shrink:0"></span>
-          <span id="autoRefreshLabel" style="font-weight:600;color:var(--text-primary)">Auto</span>
-          <span id="autoRefreshCountdown" style="color:var(--text-muted);font-family:'JetBrains Mono',monospace;min-width:28px"></span>
+        <div class="auto-refresh-pill" id="autoRefreshToggle" onclick="toggleAutoRefresh()" title="Toggle 5-minute auto-refresh">
+          <span id="autoRefreshDot" class="status-dot ok"></span>
+          <span id="autoRefreshLabel" style="font-weight:600">Auto</span>
+          <span id="autoRefreshCountdown" style="color:var(--text-muted);font-family:'JetBrains Mono',monospace;font-size:11px;min-width:26px"></span>
         </div>
       </div>
     </header>
@@ -151,46 +149,81 @@
   <!-- ═══════════ OVERVIEW TAB ═══════════ -->
   <div class="tab-pane active" id="pane-overview">
 
-    <!-- 1. HERO: AI / LLM Cross-System Priority Triage & Immediate Engineer Focus -->
-    <div class="ai-triage-shell" id="aiTriageSection">
-      <div class="ai-triage-hdr">
-        <div class="ai-triage-title-wrap">
-          <div class="ai-triage-eyebrow">
-            <span class="ai-spark">&#x2726;</span> ON-CALL COMMAND BRIEF
-            <span class="ai-engine-pill" id="aiEngineBadge">Initializing&hellip;</span>
-            <span class="ai-posture-pill" id="aiPostureBadge" style="display:none"></span>
+    <!-- 1. Split Command Workspace: Ranked Priority Queue (Left) + Grounded Ops Copilot Chat (Right) -->
+    <div class="ops-workspace-grid">
+      <div class="ai-triage-shell" id="aiTriageSection">
+        <div class="ai-triage-hdr">
+          <div class="ai-triage-title-wrap">
+            <div class="ai-triage-eyebrow">
+              <span>ON-CALL BRIEF</span>
+              <span class="ai-engine-pill" id="aiEngineBadge">Initializing&hellip;</span>
+              <span class="ai-posture-pill" id="aiPostureBadge" style="display:none"></span>
+            </div>
+            <h3 class="section-title">Where Attention Is Needed First</h3>
+            <span class="section-subtitle">Correlated priorities across Kubernetes pods, Jira incidents, MCP traffic blast-radius, and ChatOps</span>
           </div>
-          <h3 class="section-title">Where Engineer Attention Is Needed First</h3>
-          <span class="section-subtitle">Ranked operational priorities correlated across Kubernetes/OpenShift pods, Jira tickets, MCP traffic blast-radius, ChatOps, and Grafana</span>
+          <div class="ai-triage-actions">
+            <span class="ai-gen-time" id="aiGeneratedAt"></span>
+            <button class="ai-refresh-btn" id="aiRefreshBtn" onclick="refreshAiPriorities()">
+              <span id="aiRefreshIcon">&#x21bb;</span> Re-analyze
+            </button>
+          </div>
         </div>
-        <div class="ai-triage-actions">
-          <span class="ai-gen-time" id="aiGeneratedAt"></span>
-          <button class="ai-refresh-btn" id="aiRefreshBtn" onclick="refreshAiPriorities()">
-            <span id="aiRefreshIcon">&#x21bb;</span> Re-analyze
-          </button>
+
+        <div class="ai-exec-summary" id="aiExecSummary">
+          <div class="loading-spinner"></div>
+          <span>Synthesizing priorities across monitoring and ticketing systems&hellip;</span>
         </div>
+
+        <!-- #1 Immediate Engineer Focus -->
+        <div id="aiFocusHero"></div>
+
+        <!-- Filter pills + Remaining Ranked Queue (#2..#N) -->
+        <div class="ai-queue-toolbar" id="aiQueueToolbar" style="display:none">
+          <span class="ai-queue-label">Next in Queue</span>
+          <div class="ai-filter-pills" id="aiFilterPills">
+            <button class="ai-filter-pill active" data-ai-filter="all" onclick="filterAiQueue('all')">All</button>
+            <button class="ai-filter-pill" data-ai-filter="immediate" onclick="filterAiQueue('immediate')">P0–P1</button>
+            <button class="ai-filter-pill" data-ai-filter="infrastructure" onclick="filterAiQueue('infrastructure')">Infra</button>
+            <button class="ai-filter-pill" data-ai-filter="ticketing" onclick="filterAiQueue('ticketing')">Tickets</button>
+            <button class="ai-filter-pill" data-ai-filter="other" onclick="filterAiQueue('other')">Reliability</button>
+          </div>
+        </div>
+        <div class="ai-priority-list" id="aiPriorityList"></div>
       </div>
 
-      <div class="ai-exec-summary" id="aiExecSummary">
-        <div class="loading-spinner"></div>
-        <span>Synthesizing priorities across monitoring and ticketing systems&hellip;</span>
-      </div>
-
-      <!-- #1 Immediate Engineer Focus Spotlight -->
-      <div id="aiFocusHero"></div>
-
-      <!-- Filter pills + Remaining Ranked Queue (#2..#N) -->
-      <div class="ai-queue-toolbar" id="aiQueueToolbar" style="display:none">
-        <span class="ai-queue-label">Next in Queue</span>
-        <div class="ai-filter-pills" id="aiFilterPills">
-          <button class="ai-filter-pill active" data-ai-filter="all" onclick="filterAiQueue('all')">All</button>
-          <button class="ai-filter-pill" data-ai-filter="immediate" onclick="filterAiQueue('immediate')">P0–P1 Immediate</button>
-          <button class="ai-filter-pill" data-ai-filter="infrastructure" onclick="filterAiQueue('infrastructure')">Infrastructure</button>
-          <button class="ai-filter-pill" data-ai-filter="ticketing" onclick="filterAiQueue('ticketing')">Ticketing</button>
-          <button class="ai-filter-pill" data-ai-filter="other" onclick="filterAiQueue('other')">Reliability &amp; Governance</button>
+      <!-- Embedded Ops AI Copilot Chat -->
+      <aside class="ops-chat-shell" aria-label="Ops AI Copilot">
+        <div class="ops-chat-hdr">
+          <div>
+            <div class="ops-chat-eyebrow">Ops Copilot</div>
+            <h3 class="section-title">Ask About Issues &amp; Tickets</h3>
+            <span class="section-subtitle">Query open Jira tickets, pod saturation, owners, or traffic</span>
+          </div>
+          <button class="ai-copy-btn" onclick="resetOpsChat()" title="Clear conversation">Reset</button>
         </div>
-      </div>
-      <div class="ai-priority-list" id="aiPriorityList"></div>
+
+        <div class="ops-chat-prompts">
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('What needs my attention first right now?')">Focus first?</button>
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('Show open Critical and Major Jira tickets')">Critical tickets</button>
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('Why is Bitbucket degraded?')">Bitbucket status</button>
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('Tell me about EAAS-1402')">EAAS-1402</button>
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('Who owns the active incidents?')">Incident owners</button>
+        </div>
+
+        <div class="ops-chat-messages" id="opsChatMessages"></div>
+
+        <form class="ops-chat-form" onsubmit="submitOpsChat(event)">
+          <input
+            id="opsChatInput"
+            class="ops-chat-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Ask about EAAS-1402, pod memory, owners, or 5xx errors..."
+          >
+          <button type="submit" class="ops-chat-send" id="opsChatSendBtn">Ask</button>
+        </form>
+      </aside>
     </div>
 
     <div class="section-divider"></div>
@@ -779,6 +812,6 @@
 
 <div class="nav-backdrop" id="navBackdrop" onclick="toggleSidebar()"></div>
 <div class="toast" id="toast"></div>
-<script src="/static/js/dashboard.js?v=80"></script>
+<script src="/static/js/dashboard.js?v=81"></script>
 </body>
 </html>

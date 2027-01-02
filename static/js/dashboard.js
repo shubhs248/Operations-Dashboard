@@ -38,16 +38,16 @@
   var chartLeg = _cc.chartLeg;
   var gridLine = _cc.gridLine;
   var tickColor = _cc.tickColor;
-  var PAL = ['#38bdf8', '#818cf8', '#2dd4bf', '#fb923c', '#f472b6', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#06b6d4'];
+  var PAL = ['#6e7bf2', '#4a8df6', '#2bb5a0', '#8d7af0', '#d99b38', '#5680b8', '#c96b7c', '#64748b', '#7b8cde', '#3f9d8b'];
 
   var TOOL_COLORS = {
-    nexus:       { bg: '#38bdf8', text: '#06101f', soft: 'rgba(56,189,248,.12)' },
-    jenkins:     { bg: '#fb923c', text: '#fff', soft: 'rgba(251,146,60,.12)' },
-    ocp:         { bg: '#f87171', text: '#fff', soft: 'rgba(248,113,113,.12)' },
-    bitbucket:   { bg: '#06b6d4', text: '#fff', soft: 'rgba(6,182,212,.12)' },
-    eaas:        { bg: '#a78bfa', text: '#fff', soft: 'rgba(167,139,250,.12)' },
-    artifactory: { bg: '#34d399', text: '#fff', soft: 'rgba(52,211,153,.12)' },
-    _default:    { bg: '#64748b', text: '#fff', soft: 'rgba(100,116,139,.12)' }
+    nexus:       { bg: '#4a8df6', text: '#4a8df6', soft: 'rgba(74,141,246,.13)', border: 'rgba(74,141,246,.28)' },
+    jenkins:     { bg: '#d9824c', text: '#d9824c', soft: 'rgba(217,130,76,.13)', border: 'rgba(217,130,76,.28)' },
+    ocp:         { bg: '#c96b7c', text: '#d47486', soft: 'rgba(201,107,124,.13)', border: 'rgba(201,107,124,.28)' },
+    bitbucket:   { bg: '#3e9eb5', text: '#46b0c9', soft: 'rgba(62,158,181,.13)', border: 'rgba(62,158,181,.28)' },
+    eaas:        { bg: '#8577e6', text: '#9488ee', soft: 'rgba(133,119,230,.13)', border: 'rgba(133,119,230,.28)' },
+    artifactory: { bg: '#2bb5a0', text: '#2bb5a0', soft: 'rgba(43,181,160,.13)', border: 'rgba(43,181,160,.28)' },
+    _default:    { bg: '#64748b', text: '#8b97aa', soft: 'rgba(100,116,139,.13)', border: 'rgba(100,116,139,.28)' }
   };
 
   function _toolColor(name) {
@@ -120,8 +120,8 @@
   function _toolBadgeHtml(name) {
     if (!name) return '';
     var c = _toolColor(name);
-    return '<span style="display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:5px;' +
-      'background:' + c.bg + ';color:' + c.text + ';vertical-align:middle;margin-left:6px;letter-spacing:.3px">' +
+    return '<span style="display:inline-block;font-family:\'JetBrains Mono\',monospace;font-size:10px;font-weight:600;padding:1.5px 7px;border-radius:4px;' +
+      'background:' + c.soft + ';color:' + c.text + ';border:1px solid ' + (c.border || 'transparent') + ';vertical-align:middle;letter-spacing:.3px">' +
       esc(name.toUpperCase()) + '</span>';
   }
 
@@ -483,12 +483,12 @@
 
         var cards = document.getElementById('overviewCards');
         cards.innerHTML =
-          _statCard('\uD83D\uDCE6', (mcp.healthy_pods || 0) + '/' + (mcp.total_pods || 0), 'Fleet Pods Healthy', healthDelta, mcp.critical_pods ? 'var(--status-red)' : mcp.warning_pods ? 'var(--status-yellow)' : 'var(--status-green)', "switchTab('mcp')") +
-          _statCard('\uD83D\uDD27', fmtNum(mcpStats.total_tool_calls || 0), 'MCP Tool Calls (' + periodLabel + ')', (mcpApps.length || 0) + ' active microservices', 'var(--accent-primary)', "switchTab('mcpusage')") +
-          _statCard('\uD83D\uDC64', humanUsers.length, 'Active Engineers (' + periodLabel + ')', '+' + svcUsers.length + ' CI/service accounts', 'var(--accent-orange)', "switchTab('mcpusage')") +
-          _statCard('\uD83D\uDCCB', openJira.length, 'Open Support Tickets', critOpenJira.length + ' Critical/Major · ' + (allJiraIssues.length - openJira.length) + ' resolved', critOpenJira.length > 0 ? 'var(--status-yellow)' : 'var(--accent-teal)', "switchTab('jira')") +
-          _statCard('\uD83D\uDCAC', fmtNum(chatMsgs), 'ChatOps Messages (30D)', chatAdoptPct + '% MCP adoption · ' + chatErrs + ' 5xx', chatErrs >= 20 ? 'var(--accent-orange)' : 'var(--accent-teal)', "switchTab('chatops')") +
-          _statCard('\uD83D\uDC65', activeUsers + '/' + grafanaUsers.length, 'Grafana Active (7D)', dormantUsers + ' dormant / never logged', 'var(--accent-secondary)', "switchTab('grafana')");
+          _statCard('', (mcp.healthy_pods || 0) + ' / ' + (mcp.total_pods || 0), 'Fleet Pods Healthy', healthDelta, mcp.critical_pods ? 'var(--status-red)' : mcp.warning_pods ? 'var(--status-yellow)' : 'var(--text-primary)', "switchTab('mcp')") +
+          _statCard('', fmtNum(mcpStats.total_tool_calls || 0), 'MCP Tool Calls (' + periodLabel + ')', (mcpApps.length || 0) + ' active microservices', 'var(--text-primary)', "switchTab('mcpusage')") +
+          _statCard('', humanUsers.length, 'Active Engineers (' + periodLabel + ')', '+' + svcUsers.length + ' CI / service accounts', 'var(--text-primary)', "switchTab('mcpusage')") +
+          _statCard('', openJira.length, 'Open Support Tickets', critOpenJira.length + ' Critical/Major · ' + (allJiraIssues.length - openJira.length) + ' resolved', critOpenJira.length > 0 ? 'var(--status-yellow)' : 'var(--text-primary)', "switchTab('jira')") +
+          _statCard('', fmtNum(chatMsgs), 'ChatOps Messages (30D)', chatAdoptPct + '% MCP adoption · ' + chatErrs + ' 5xx', 'var(--text-primary)', "switchTab('chatops')") +
+          _statCard('', activeUsers + ' / ' + grafanaUsers.length, 'Grafana Active (7D)', dormantUsers + ' dormant or never logged', 'var(--text-primary)', "switchTab('grafana')");
 
         _renderOverviewHighlights({
           servers: servers,
@@ -634,7 +634,7 @@
       html += '<div class="hl-card">' +
         '<div>' +
           '<div class="hl-card-top">' +
-            '<div class="hl-card-title-row"><span class="hl-icon">' + p.icon + '</span><span class="hl-label">' + esc(p.label) + '</span></div>' +
+            '<div class="hl-card-title-row"><span class="status-dot ' + p.pillClass + '"></span><span class="hl-label">' + esc(p.label) + '</span></div>' +
             '<span class="hl-status-pill ' + p.pillClass + '">' + esc(p.pillText) + '</span>' +
           '</div>' +
           '<ul class="hl-list" style="margin-top:10px">';
@@ -906,8 +906,134 @@
   };
 
 
+  window.jumpToTicketKey = function (ticketKey) {
+    var k = String(ticketKey || '').toUpperCase();
+    var targetTab = (k.indexOf('EAAS-') === 0 || k.indexOf('CLOUD-') === 0) ? 'jira-eaas' : 'jira';
+    switchTab(targetTab);
+    setTimeout(function () {
+      var inputId = targetTab === 'jira-eaas' ? 'eaasTicketSearch' : 'jiraTicketSearch';
+      var el = document.getElementById(inputId);
+      if (el) {
+        el.value = k;
+        if (targetTab === 'jira-eaas') window.filterEaasTickets();
+        else window.filterJiraTickets();
+      }
+    }, 180);
+  };
+
+  /* ── Embedded Ops AI Copilot Chat ── */
+  var _opsChatHistory = [];
+
+  function _formatChatMarkdown(text) {
+    var safe = esc(text || '');
+    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    safe = safe.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return safe.split('\n').map(function (ln) {
+      if (!ln.trim()) return '<div style="height:6px"></div>';
+      return '<div>' + ln + '</div>';
+    }).join('');
+  }
+
+  function _appendChatMessage(role, content, citations, suggestedTab) {
+    var box = document.getElementById('opsChatMessages');
+    if (!box) return;
+    var div = document.createElement('div');
+    div.className = 'ops-msg ' + role;
+
+    if (role === 'user') {
+      div.textContent = content;
+    } else {
+      var inner = _formatChatMarkdown(content);
+      var cites = citations || [];
+      var footerBtns = '';
+      cites.forEach(function (c) {
+        if (/^[A-Z]+-\d+$/i.test(c)) {
+          footerBtns += '<button type="button" class="ops-cite-btn" onclick="jumpToTicketKey(\'' + esc(c) + '\')">' + esc(c) + ' &rarr;</button>';
+        } else {
+          footerBtns += '<span class="ai-ev-chip">' + esc(c) + '</span>';
+        }
+      });
+      if (suggestedTab && _TAB_LABELS[suggestedTab]) {
+        footerBtns += '<button type="button" class="ops-cite-btn" onclick="switchTab(\'' + esc(suggestedTab) + '\')">Open ' + esc(_TAB_LABELS[suggestedTab]) + ' &rarr;</button>';
+      }
+      if (footerBtns) {
+        inner += '<div class="ops-msg-cites">' + footerBtns + '</div>';
+      }
+      div.innerHTML = inner;
+    }
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  window.resetOpsChat = function () {
+    _opsChatHistory = [];
+    var box = document.getElementById('opsChatMessages');
+    if (!box) return;
+    box.innerHTML = '';
+    _appendChatMessage(
+      'assistant',
+      'Ready to help triage live telemetry across **12 pods**, **6 MCP services**, and **open Jira tickets** (`DEVOPS`, `EAAS`, `CLOUD`).\n• Pick a quick prompt above or ask about any ticket key, pod, assignee, or service.',
+      [],
+      ''
+    );
+  };
+
+  window.askOpsPrompt = function (promptText) {
+    var input = document.getElementById('opsChatInput');
+    if (input) input.value = promptText;
+    _sendOpsChatQuestion(promptText);
+  };
+
+  window.submitOpsChat = function (evt) {
+    if (evt) evt.preventDefault();
+    var input = document.getElementById('opsChatInput');
+    if (!input) return;
+    var q = (input.value || '').trim();
+    if (!q) return;
+    _sendOpsChatQuestion(q);
+  };
+
+  function _sendOpsChatQuestion(question) {
+    var input = document.getElementById('opsChatInput');
+    var btn = document.getElementById('opsChatSendBtn');
+    if (input) input.value = '';
+    if (btn) btn.disabled = true;
+
+    _appendChatMessage('user', question);
+
+    var box = document.getElementById('opsChatMessages');
+    var pending = document.createElement('div');
+    pending.className = 'ops-msg assistant';
+    pending.innerHTML = '<span style="color:var(--text-muted)">Analyzing live telemetry&hellip;</span>';
+    if (box) { box.appendChild(pending); box.scrollTop = box.scrollHeight; }
+
+    fetch(API + '/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: question, history: _opsChatHistory.slice(-6) })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (pending && pending.parentNode) pending.parentNode.removeChild(pending);
+        if (btn) btn.disabled = false;
+        if (!data) {
+          _appendChatMessage('assistant', 'Could not reach `/api/ai/chat`. Please retry.', [], '');
+          return;
+        }
+        _opsChatHistory.push({ role: 'user', content: question });
+        _opsChatHistory.push({ role: 'assistant', content: data.answer || '' });
+        _appendChatMessage('assistant', data.answer, data.citations || [], data.suggested_tab || '');
+      })
+      .catch(function () {
+        if (pending && pending.parentNode) pending.parentNode.removeChild(pending);
+        if (btn) btn.disabled = false;
+        _appendChatMessage('assistant', 'Request timed out while querying telemetry.', [], '');
+      });
+  }
+
   /* ── MCP TAB ── */
-  var _HEALTH_COLORS = { healthy: '#34d399', warning: '#fbbf24', critical: '#f87171' };
+  var _HEALTH_COLORS = { healthy: '#22c58b', warning: '#dfa33a', critical: '#e55365' };
 
   var _mcpPodRetryCount = 0;
   var _mcpPodRetryMax = 6;
@@ -1017,14 +1143,14 @@
       html += '<div class="server-card">' +
         '<div class="sv-hdr">' +
         '<span class="sv-name">' + esc(toolLabel) + '</span>' +
-        '<span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:4px;color:#fff;background:' + hColor + '">' + hLabel + '</span>' +
+        '<span class="hl-status-pill ' + (h === 'critical' ? 'crit' : h === 'warning' ? 'warn' : 'ok') + '">' + hLabel + '</span>' +
         '</div>' +
-        '<div style="font-size:11px;color:var(--text-muted);margin:-4px 0 10px">' + g.pods.length + ' pod' + (g.pods.length > 1 ? 's' : '') + '</div>' +
+        '<div style="font-size:11px;color:var(--text-muted);margin:-6px 0 10px">' + g.pods.length + ' replica' + (g.pods.length > 1 ? 's' : '') + '</div>' +
         '<div class="sv-metrics">' +
-        '<div class="sv-metric"><div class="svm-val">' + (g.allReady ? '\u2705' : '\u274C') + '</div><div class="svm-lbl">Ready</div></div>' +
+        '<div class="sv-metric"><div class="svm-val" style="color:' + (g.allReady ? 'var(--status-green)' : 'var(--status-yellow)') + ';font-size:12.5px">' + (g.allReady ? 'Ready' : 'Flapping') + '</div><div class="svm-lbl">Probes</div></div>' +
         '<div class="sv-metric"><div class="svm-val"' + restartWarn + '>' + g.totalRestarts + '</div><div class="svm-lbl">Restarts' + (g.totalRestarts ? ' (~' + ratePerDay.toFixed(1) + '/d)' : '') + '</div></div>' +
         '<div class="sv-metric"><div class="svm-val">' + esc(oldestAge || '\u2014') + '</div><div class="svm-lbl">Age</div></div>' +
-        '<div class="sv-metric"><div class="svm-val">' + fmtNum(g.request_count || 0) + '</div><div class="svm-lbl">Tool Calls</div></div>' +
+        '<div class="sv-metric"><div class="svm-val">' + fmtNum(g.request_count || 0) + '</div><div class="svm-lbl">Calls</div></div>' +
         '</div>' +
         '<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">' +
         '<div style="display:flex;align-items:center;gap:6px"><span style="font-size:10px;font-weight:600;color:var(--text-secondary);min-width:28px">CPU</span>' + _usageBar(avgCpu, cpuLimit, ' cores', null, fmtCpu, fmtCpuLimit) + '</div>' +
@@ -2497,12 +2623,12 @@
     var pageUsers = _grafanaUserFiltered.slice(start, start + _grafanaUserPageSize);
     var html = '';
     pageUsers.forEach(function (u) {
-      var dot = u.status === 'active_7d' ? '🟢' : u.status === 'active_30d' ? '🟡' : u.status === 'inactive' ? '🔴' : '⚪';
+      var dotCls = u.status === 'active_7d' ? 'ok' : u.status === 'active_30d' ? 'warn' : u.status === 'inactive' ? 'crit' : '';
       var daysText = u.days_ago !== null && u.days_ago !== undefined ? u.days_ago + 'd' : 'Never';
       var daysColor = u.days_ago === null ? 'var(--text-muted)' : u.days_ago <= 7 ? 'var(--status-green)' : u.days_ago <= 30 ? 'var(--status-yellow)' : 'var(--status-red)';
       var disabledBadge = u.isDisabled ? ' <span class="pill r" style="font-size:9px">DISABLED</span>' : '';
       html += '<tr>' +
-        '<td style="text-align:center;font-size:14px">' + dot + '</td>' +
+        '<td style="text-align:center"><span class="status-dot ' + dotCls + '"></span></td>' +
         '<td class="mono" style="color:var(--text-primary);font-weight:600">' + esc(u.login) + disabledBadge + '</td>' +
         '<td>' + esc(u.name) + '</td>' +
         '<td style="font-size:12px">' + esc(u.email) + '</td>' +
@@ -2983,10 +3109,12 @@
   };
 
   /* ── Theme Toggle ── */
+  var _SVG_MOON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  var _SVG_SUN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
   function _getTheme() { return localStorage.getItem('platform-ops-theme') || 'dark'; }
   function _applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    document.getElementById('themeIcon').textContent = theme === 'dark' ? '🌙' : '☀️';
+    document.getElementById('themeIcon').innerHTML = theme === 'dark' ? _SVG_MOON : _SVG_SUN;
     document.getElementById('themeLabel').textContent = theme === 'dark' ? 'Dark' : 'Light';
     var _cc2 = _chartColors();
     chartTT = _cc2.chartTT; chartLeg = _cc2.chartLeg; gridLine = _cc2.gridLine; tickColor = _cc2.tickColor;
@@ -3091,6 +3219,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     _applyTheme(_getTheme());
     _initMetaBadge();
+    window.resetOpsChat();
     switchTab('overview');
     startAutoRefresh();
     setTimeout(_prefetchAll, 2000);

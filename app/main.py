@@ -107,7 +107,7 @@ app.include_router(jira_router.router, prefix="/api/jira", tags=["Jira"])
 app.include_router(grafana_router.router, prefix="/api/grafana", tags=["Grafana"])
 app.include_router(chatops_router.router, prefix="/api/chatops", tags=["ChatOps"])
 
-_NO_STORE_PATHS = {"/healthz", "/readyz", "/metrics", "/api/refresh", "/api/ai/priorities/refresh"}
+_NO_STORE_PATHS = {"/healthz", "/readyz", "/metrics", "/api/refresh", "/api/ai/priorities/refresh", "/api/ai/chat"}
 
 
 @app.middleware("http")

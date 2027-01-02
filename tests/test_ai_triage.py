@@ -171,3 +171,26 @@ def test_openai_compatible_provider_and_graceful_fallback(monkeypatch):
         # Immediate second refresh hits 10s rate-limit guard (HTTP 429)
         throttled = client.post("/api/ai/priorities/refresh")
         assert throttled.status_code == 429
+
+
+def test_ops_ai_chat_ticket_lookup_and_cross_system_qa():
+    with TestClient(app) as client:
+        # 1. Exact Jira ticket lookup
+        t_resp = client.post("/api/ai/chat", json={"question": "Tell me about EAAS-1402"})
+        assert t_resp.status_code == 200
+        t_body = t_resp.json()
+        assert "EAAS-1402" in t_body["answer"]
+        assert "EAAS-1402" in t_body["citations"]
+        assert t_body["suggested_tab"] == "jira-eaas"
+
+        # 2. Service-specific correlation question
+        b_resp = client.post("/api/ai/chat", json={"question": "Why is bitbucket degraded right now?"})
+        assert b_resp.status_code == 200
+        b_body = b_resp.json()
+        assert "BITBUCKET" in b_body["answer"]
+        assert "DEVOPS-1289" in b_body["citations"]
+
+        # 3. Ownership question
+        o_resp = client.post("/api/ai/chat", json={"question": "Who owns the critical open incidents?"})
+        assert o_resp.status_code == 200
+        assert "EAAS-1402" in o_resp.json()["citations"]

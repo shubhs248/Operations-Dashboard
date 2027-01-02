@@ -312,7 +312,7 @@ Interactive OpenAPI docs are served at `/docs` (Swagger UI) and `/redoc`.
 | Category | Endpoints |
 |---|---|
 | **Observability** | `GET /healthz` · `GET /readyz` · `GET /metrics` · `GET /api/meta` |
-| **AI Priority Triage** | `GET /api/ai/priorities` · `POST /api/ai/priorities/refresh` · `GET /api/ai/status` |
+| **AI Priority Triage & Copilot** | `GET /api/ai/priorities` · `POST /api/ai/priorities/refresh` · `POST /api/ai/chat` · `GET /api/ai/status` |
 | **MCP Pod Health** | `GET /api/mcp/status` · `GET /api/mcp/metrics` · `GET /api/mcp/tools` |
 | **MCP Usage Analytics** | `GET /api/mcp-stats/summary` · `/daily` · `/applications` · `/functions` · `/users` · `/discover` · `/diagnostics` |
 | **Jira / Grafana / ChatOps** | `GET /api/jira/{trends,by-tool,open,issues,projects}` · `GET /api/grafana/{users,panels}` · `GET /api/chatops/{summary,activity,channels,mcp,health,diagnostics}` |
