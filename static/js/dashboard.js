@@ -721,6 +721,23 @@
     };
   }
 
+  function _renderRunbookBar(actionText) {
+    var raw = String(actionText || '');
+    var isCli = /^(oc|kubectl|helm|curl|docker|git|python|pytest)\b/i.test(raw.trim());
+    var enc = encodeURIComponent(raw);
+    if (isCli) {
+      return '<div class="ai-cmd-row">' +
+        '<span class="ai-cmd-prefix">$</span>' +
+        '<span class="ai-cmd-code">' + esc(raw) + '</span>' +
+        '<button type="button" class="ai-copy-btn" onclick="copyAiAction(this, \'' + enc + '\')">Copy</button>' +
+      '</div>';
+    }
+    return '<div class="ai-cmd-row">' +
+      '<span class="ai-cmd-prefix" style="font-family:Inter,sans-serif;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--accent-primary)">Next Step</span>' +
+      '<span class="ai-cmd-code" style="font-family:Inter,sans-serif;color:var(--text-primary);font-size:12px">' + esc(raw) + '</span>' +
+    '</div>';
+  }
+
   window.toggleAiQueueRow = function (rowEl) {
     if (!rowEl) return;
     var card = rowEl.closest('.ai-q-item');
@@ -779,7 +796,6 @@
     var firstTab = first.target_tab || 'mcp';
     var firstTabName = _TAB_LABELS[firstTab] || 'Details';
     var firstSig = _splitStructuredSignals(first);
-    var encFirstCmd = encodeURIComponent(first.recommended_action || '');
 
     var firstTicketsHtml = firstSig.tickets.length
       ? firstSig.tickets.map(function (k) {
@@ -815,11 +831,7 @@
               '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:1px">' + firstTicketsHtml + '</div>' +
             '</div>' +
           '</div>' +
-          '<div class="ai-cmd-row">' +
-            '<span class="ai-cmd-prefix">$</span>' +
-            '<span class="ai-cmd-code">' + esc(first.recommended_action) + '</span>' +
-            '<button class="ai-copy-btn" onclick="copyAiAction(this, \'' + encFirstCmd + '\')">Copy</button>' +
-          '</div>' +
+          _renderRunbookBar(first.recommended_action) +
         '</div>';
     }
 
@@ -854,7 +866,6 @@
       var tabTarget = item.target_tab || 'mcp';
       var tabName = _TAB_LABELS[tabTarget] || 'Details';
       var sig = _splitStructuredSignals(item);
-      var encCmd = encodeURIComponent(item.recommended_action || '');
 
       var rightMeta = '';
       if (sig.tickets.length) {
@@ -884,11 +895,7 @@
               '<button type="button" class="ai-jump-btn" onclick="switchTab(\'' + esc(tabTarget) + '\')">Open ' + esc(tabName) + ' &rarr;</button>' +
             '</div>' +
           '</div>' +
-          '<div class="ai-cmd-row">' +
-            '<span class="ai-cmd-prefix">$</span>' +
-            '<span class="ai-cmd-code">' + esc(item.recommended_action) + '</span>' +
-            '<button type="button" class="ai-copy-btn" onclick="copyAiAction(this, \'' + encCmd + '\')">Copy</button>' +
-          '</div>' +
+          _renderRunbookBar(item.recommended_action) +
         '</div>' +
       '</div>';
     });

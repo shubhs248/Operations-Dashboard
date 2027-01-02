@@ -309,41 +309,47 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             )
         )
 
-    # 2. High-priority unaddressed Jira Incidents & Bugs not already merged into a pod incident
+    # 2. High-priority unaddressed Jira Incidents & Bugs (exclude planned Stories/Tasks from on-call paging)
     unmerged_crit_by_tool: dict[str, list[dict]] = {}
     for issue in signals.get("high_priority_tickets", []):
         key = issue.get("key", "")
         if key in covered_ticket_keys:
             continue
-        if issue.get("priority") in ("Blocker", "Critical", "Highest") or issue.get("type") == "Incident":
+        itype = issue.get("type", "")
+        if itype not in ("Incident", "Bug"):
+            continue
+        if issue.get("priority") in ("Blocker", "Critical", "Highest", "Major") or itype == "Incident":
             t_name = (issue.get("tool") or "platform").lower()
             unmerged_crit_by_tool.setdefault(t_name, []).append(issue)
 
-    for tool_name, issues in list(unmerged_crit_by_tool.items())[:3]:
+    for tool_name, issues in list(unmerged_crit_by_tool.items())[:2]:
         if len(items) >= 6:
             break
         top = issues[0]
         keys = [i["key"] for i in issues[:3] if i.get("key")]
         calls = signals.get("app_calls_24h", {}).get(tool_name, 0)
-        has_incident = any(i.get("type") == "Incident" for i in issues)
-        sev: Literal["P1", "P2"] = "P1" if has_incident or top.get("priority") in ("Blocker", "Critical") else "P2"
+        has_crit_incident = any(
+            i.get("type") == "Incident" and i.get("priority") in ("Blocker", "Critical", "Highest")
+            for i in issues
+        )
+        sev: Literal["P1", "P2"] = "P1" if has_crit_incident else "P2"
         ev = [f"{k} ({next(i['priority'] for i in issues if i.get('key') == k)})" for k in keys]
         if calls:
-            ev.append(f"{calls} MCP calls/24h")
+            ev.append(f"{calls} calls/24h")
 
         items.append(
             PriorityItem(
                 rank=len(items) + 1,
                 priority=sev,
-                title=f"{len(issues)} open Critical/Incident ticket{'s' if len(issues) > 1 else ''} — {top.get('summary', '')}",
+                title=f"{top.get('summary', 'Open operational escalation')}" + (f" (+{len(issues) - 1} related)" if len(issues) > 1 else ""),
                 tool=tool_name,
                 category="ticketing",
                 sources=[f"Jira ({', '.join(keys)})"] + (["MCP Usage Logs"] if calls else []),
                 impact_summary=(
-                    f"Open {top.get('type', 'issue')} backlog ({keys[0]} opened {top.get('created', 'recently')}) awaiting resolution."
+                    f"Unresolved {top.get('type', 'Incident').lower()} ({', '.join(keys)}) opened {top.get('created', 'recently')}."
                 ),
                 recommended_action=(
-                    f"Assign owner and verify reproduction for {', '.join(keys)}"
+                    f"Triage reproduction and assign runbook owner for {', '.join(keys)}"
                 ),
                 evidence=ev,
                 target_tab=_target_jira_tab(keys),
