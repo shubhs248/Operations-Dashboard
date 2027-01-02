@@ -536,116 +536,98 @@
     var dormant = (gs.inactive || 0) + (gs.never_logged || 0);
     var dormantPct = (gs.total_users || 0) > 0 ? Math.round(dormant / gs.total_users * 100) : 0;
 
-    var panels = [
+    var rows = [
       {
-        icon: '\uD83D\uDCE6',
         label: 'Kubernetes / OpenShift Fleet',
         pillClass: mcp.critical_pods ? 'crit' : (mcp.warning_pods ? 'warn' : 'ok'),
-        pillText: mcp.critical_pods ? (mcp.critical_pods + ' CRIT · ' + (mcp.warning_pods || 0) + ' WARN') : (mcp.warning_pods ? (mcp.warning_pods + ' WARNING') : 'ALL HEALTHY'),
-        rows: [
-          ['Healthy / Total Pods', (mcp.healthy_pods || 0) + ' / ' + (mcp.total_pods || 0) + ' across ' + (mcp.tools_active || 0) + ' namespaces'],
-          ['Cluster Footprint', fmtCpu(mcp.total_cpu_millicores) + ' cores · ' + fmtMem(mcp.total_memory_mib) + ' GB RAM'],
-          ['Fleet Restarts', (mcp.total_restarts || 0) + ' total restarts'],
-          ['Top Pod Alert', degradedPods.length ? (degradedPods[0].name + ' (' + (degradedPods[0].memory_pct ? degradedPods[0].memory_pct + '% mem' : degradedPods[0].health) + ')') : 'None — all pods nominal']
-        ],
-        note: degradedPods.length > 1 ? ('+' + (degradedPods.length - 1) + ' more degraded pod(s)') : 'Rate-aware scoring active',
+        pillText: mcp.critical_pods ? (mcp.critical_pods + ' CRIT · ' + (mcp.warning_pods || 0) + ' WARN') : (mcp.warning_pods ? (mcp.warning_pods + ' WARNING') : 'HEALTHY'),
+        headline: (mcp.healthy_pods || 0) + ' / ' + (mcp.total_pods || 0) + ' ready',
+        capacity: fmtCpu(mcp.total_cpu_millicores) + ' cores · ' + fmtMem(mcp.total_memory_mib) + ' GB RAM',
+        signal: degradedPods.length
+          ? (degradedPods[0].name + ' (' + (degradedPods[0].memory_pct ? degradedPods[0].memory_pct + '% RAM' : degradedPods[0].health) + ')' + (degradedPods.length > 1 ? ' +' + (degradedPods.length - 1) + ' more' : ''))
+          : 'All pods within memory & restart thresholds',
+        isAlert: degradedPods.length > 0,
         tab: 'mcp',
-        cta: 'Open Fleet Health'
+        cta: 'Fleet Health'
       },
       {
-        icon: '\uD83D\uDCC8',
         label: 'MCP Tool & Function Adoption',
         pillClass: 'info',
-        pillText: _mcpPeriodDays + 'D LOG WINDOW',
-        rows: [
-          ['Busiest MCP Service', topApp ? (topApp.name.toUpperCase() + ' (' + fmtNum(topApp.count) + ' calls)') : '—'],
-          ['Most Invoked Function', topFn ? (topFn.name + ' (' + fmtNum(topFn.count) + ')') : '—'],
-          ['Human Engineers', (ctx.humanUsers || []).length + ' active engineers'],
-          ['CI / Service Accounts', (ctx.svcUsers || []).length + ' accounts (' + fmtNum(svcCalls) + ' calls)']
-        ],
-        note: (ctx.namedFuncs || []).length + ' distinct MCP functions tracked',
+        pillText: _mcpPeriodDays + 'D WINDOW',
+        headline: (ctx.humanUsers || []).length + ' engineers · ' + (ctx.svcUsers || []).length + ' SAs',
+        capacity: (ctx.namedFuncs || []).length + ' functions · ' + fmtNum(svcCalls) + ' CI calls',
+        signal: topApp ? ('Top: ' + topApp.name.toUpperCase() + ' (' + fmtNum(topApp.count) + ') · ' + (topFn ? topFn.name : '')) : '—',
+        isAlert: false,
         tab: 'mcpusage',
-        cta: 'Open Tool Adoption'
+        cta: 'Tool Adoption'
       },
       {
-        icon: '\uD83D\uDEE0\uFE0F',
         label: 'Support · Platform Tools (DEVOPS)',
         pillClass: devopsCrit.length ? 'crit' : (devopsOpen.length > 5 ? 'warn' : 'ok'),
-        pillText: devopsCrit.length ? (devopsCrit.length + ' HIGH-PRIO OPEN') : (devopsOpen.length + ' OPEN'),
-        rows: [
-          ['Open / Total (Period)', devopsOpen.length + ' open / ' + ctx.devopsIssues.length + ' total'],
-          ['Resolution Rate', devopsResRate + '% resolved'],
-          ['Critical & Major Open', devopsCrit.length + ' ticket(s)'],
-          ['Latest Escalation', devopsCrit.length ? (devopsCrit[0].key + ' · ' + devopsCrit[0].summary) : (devopsOpen.length ? devopsOpen[0].key : 'Queue clear')]
-        ],
-        note: 'Covers Jenkins, Bitbucket, Nexus, Artifactory',
+        pillText: devopsCrit.length ? (devopsCrit.length + ' HIGH-PRIO') : (devopsOpen.length + ' OPEN'),
+        headline: devopsOpen.length + ' open / ' + ctx.devopsIssues.length + ' total',
+        capacity: devopsResRate + '% resolution rate',
+        signal: devopsCrit.length ? (devopsCrit[0].key + ' — ' + devopsCrit[0].summary) : (devopsOpen.length ? devopsOpen[0].key + ' — ' + devopsOpen[0].summary : 'Queue clear'),
+        isAlert: devopsCrit.length > 0,
         tab: 'jira',
-        cta: 'Open Tools Support'
+        cta: 'Tools Support'
       },
       {
-        icon: '\u2601\uFE0F',
         label: 'Support · EaaS & Cloud (EAAS / CLOUD)',
         pillClass: eaasCrit.length ? 'crit' : (eaasOpen.length > 5 ? 'warn' : 'ok'),
-        pillText: eaasCrit.length ? (eaasCrit.length + ' HIGH-PRIO OPEN') : (eaasOpen.length + ' OPEN'),
-        rows: [
-          ['Open / Total (Period)', eaasOpen.length + ' open / ' + ctx.eaasIssues.length + ' total'],
-          ['Resolution Rate', eaasResRate + '% resolved'],
-          ['Critical & Major Open', eaasCrit.length + ' ticket(s)'],
-          ['Latest Escalation', eaasCrit.length ? (eaasCrit[0].key + ' · ' + eaasCrit[0].summary) : (eaasOpen.length ? eaasOpen[0].key : 'Queue clear')]
-        ],
-        note: 'Covers Environment-as-a-Service & OCP Quota',
+        pillText: eaasCrit.length ? (eaasCrit.length + ' HIGH-PRIO') : (eaasOpen.length + ' OPEN'),
+        headline: eaasOpen.length + ' open / ' + ctx.eaasIssues.length + ' total',
+        capacity: eaasResRate + '% resolution rate',
+        signal: eaasCrit.length ? (eaasCrit[0].key + ' — ' + eaasCrit[0].summary) : (eaasOpen.length ? eaasOpen[0].key + ' — ' + eaasOpen[0].summary : 'Queue clear'),
+        isAlert: eaasCrit.length > 0,
         tab: 'jira-eaas',
-        cta: 'Open EaaS Support'
+        cta: 'EaaS Support'
       },
       {
-        icon: '\uD83D\uDCAC',
         label: 'ChatOps Assistant & Channels',
         pillClass: chatDown.length ? 'crit' : (chatErrs >= 20 ? 'warn' : 'ok'),
-        pillText: chatDown.length ? 'SERVICE DEGRADED' : (chatErrs >= 20 ? (chatErrs + ' 5XX ERRORS') : 'OPERATIONAL'),
-        rows: [
-          ['Backing Services', (chatSvcs.length - chatDown.length) + ' / ' + (chatSvcs.length || 1) + ' healthy'],
-          ['30D Volume', fmtNum((ctx.chatopsSummary || {}).teams_messages || 0) + ' msgs · ' + fmtNum((((ctx.chatopsSummary || {}).mail || {}).mails_sent) || 0) + ' mails'],
-          ['MCP Tool Adoption', (chatAdopt.pct || 0) + '% (' + (chatAdopt.mcp_users || 0) + '/' + (chatAdopt.total_users || 0) + ' users)'],
-          ['HTTP 5xx Error Count', chatErrs + ' errors (30d)']
-        ],
-        note: 'Teams Direct & Mail relay channels',
+        pillText: chatDown.length ? 'DEGRADED' : (chatErrs >= 20 ? (chatErrs + ' 5XX') : 'OPERATIONAL'),
+        headline: (chatSvcs.length - chatDown.length) + ' / ' + (chatSvcs.length || 1) + ' services up',
+        capacity: fmtNum((ctx.chatopsSummary || {}).teams_messages || 0) + ' msgs · ' + (chatAdopt.pct || 0) + '% MCP adoption',
+        signal: chatErrs > 0 ? (chatErrs + ' HTTP 5xx errors in trailing 30d') : 'Zero HTTP 5xx errors',
+        isAlert: chatDown.length > 0 || chatErrs >= 20,
         tab: 'chatops',
-        cta: 'Open ChatOps'
+        cta: 'ChatOps'
       },
       {
-        icon: '\uD83D\uDC65',
         label: 'Grafana Access & Governance',
         pillClass: dormantPct >= 30 ? 'warn' : 'ok',
-        pillText: dormantPct >= 30 ? (dormantPct + '% DORMANT') : 'HEALTHY ADOPTION',
-        rows: [
-          ['Active Last 7 Days', (gs.active_7d || 0) + ' users'],
-          ['Active Last 30 Days', ((gs.active_7d || 0) + (gs.active_30d || 0)) + ' / ' + (gs.total_users || 0) + ' users'],
-          ['Inactive (30d+)', (gs.inactive || 0) + ' users'],
-          ['Never Logged In', (gs.never_logged || 0) + ' provisioned accounts']
-        ],
-        note: 'Non-admin OAuth / LDAP / Basic accounts',
+        pillText: dormantPct >= 30 ? (dormantPct + '% DORMANT') : 'HEALTHY',
+        headline: (gs.active_7d || 0) + ' / ' + (gs.total_users || 0) + ' active (7d)',
+        capacity: ((gs.active_7d || 0) + (gs.active_30d || 0)) + ' active in 30d',
+        signal: dormant + ' dormant accounts (' + (gs.never_logged || 0) + ' never logged in)',
+        isAlert: dormantPct >= 30,
         tab: 'grafana',
-        cta: 'Open Grafana'
+        cta: 'Grafana'
       }
     ];
 
-    var html = '';
-    panels.forEach(function (p) {
-      html += '<div class="hl-card">' +
-        '<div>' +
-          '<div class="hl-card-top">' +
-            '<div class="hl-card-title-row"><span class="status-dot ' + p.pillClass + '"></span><span class="hl-label">' + esc(p.label) + '</span></div>' +
-            '<span class="hl-status-pill ' + p.pillClass + '">' + esc(p.pillText) + '</span>' +
-          '</div>' +
-          '<ul class="hl-list" style="margin-top:10px">';
-      p.rows.forEach(function (r) {
-        html += '<li><span class="hl-k">' + esc(r[0]) + '</span><span class="hl-v" title="' + esc(r[1]) + '">' + esc(r[1]) + '</span></li>';
-      });
-      html += '</ul></div>' +
-        '<div class="hl-foot"><span class="hl-foot-note">' + esc(p.note) + '</span>' +
-        '<button class="hl-open-link" onclick="switchTab(\'' + p.tab + '\')">' + esc(p.cta) + ' &rarr;</button></div>' +
-      '</div>';
+    var html = '<div class="matrix-card"><table class="subsys-tbl">' +
+      '<thead><tr>' +
+        '<th>Subsystem</th>' +
+        '<th>Posture</th>' +
+        '<th>Primary Metric</th>' +
+        '<th>Capacity &amp; Throughput</th>' +
+        '<th>Active Signal</th>' +
+        '<th style="text-align:right">Drill-down</th>' +
+      '</tr></thead><tbody>';
+
+    rows.forEach(function (r) {
+      html += '<tr onclick="switchTab(\'' + r.tab + '\')">' +
+        '<td><div class="subsys-name-cell"><span class="status-dot ' + r.pillClass + '"></span><span>' + esc(r.label) + '</span></div></td>' +
+        '<td><span class="hl-status-pill ' + r.pillClass + '">' + esc(r.pillText) + '</span></td>' +
+        '<td class="subsys-mono">' + esc(r.headline) + '</td>' +
+        '<td class="subsys-mono" style="color:var(--text-secondary)">' + esc(r.capacity) + '</td>' +
+        '<td><div class="subsys-signal' + (r.isAlert ? ' alert' : '') + '" title="' + esc(r.signal) + '">' + esc(r.signal) + '</div></td>' +
+        '<td style="text-align:right"><button type="button" class="hl-open-link">' + esc(r.cta) + ' &rarr;</button></td>' +
+      '</tr>';
     });
+    html += '</tbody></table></div>';
     wrap.innerHTML = html;
   }
 
@@ -706,9 +688,44 @@
     if (_aiLastData) _renderAiPriorities(_aiLastData);
   };
 
-  function _hasJiraCorrelation(item) {
-    return (item.sources || []).some(function (s) { return s.toLowerCase().indexOf('jira') > -1; });
+  function _extractTicketKeys(item) {
+    var found = [];
+    var seen = {};
+    var pool = (item.sources || []).concat(item.evidence || []);
+    pool.forEach(function (txt) {
+      var matches = String(txt || '').match(/\b[A-Z]{2,10}-\d{2,6}\b/g) || [];
+      matches.forEach(function (k) {
+        var up = k.toUpperCase();
+        if (!seen[up]) { seen[up] = true; found.push(up); }
+      });
+    });
+    return found;
   }
+
+  function _splitStructuredSignals(item) {
+    var tickets = _extractTicketKeys(item);
+    var telemetry = [];
+    var blast = '';
+    (item.evidence || []).forEach(function (ev) {
+      var s = String(ev || '');
+      if (/calls\/24h/i.test(s) || /active users/i.test(s)) {
+        blast = s;
+      } else if (!/^[A-Z]{2,10}-\d{2,6}\b/.test(s)) {
+        telemetry.push(s);
+      }
+    });
+    return {
+      telemetry: telemetry.length ? telemetry.slice(0, 3).join(' · ') : (item.category || 'Operational signal'),
+      blast: blast || item.impact_summary || '—',
+      tickets: tickets
+    };
+  }
+
+  window.toggleAiQueueRow = function (rowEl) {
+    if (!rowEl) return;
+    var card = rowEl.closest('.ai-q-item');
+    if (card) card.classList.toggle('open');
+  };
 
   function _renderAiPriorities(data) {
     _aiLastData = data;
@@ -718,11 +735,12 @@
     var sumEl = document.getElementById('aiExecSummary');
     var heroEl = document.getElementById('aiFocusHero');
     var toolbarEl = document.getElementById('aiQueueToolbar');
+    var qCountEl = document.getElementById('aiQueueCountLabel');
     var listEl = document.getElementById('aiPriorityList');
     if (!sumEl || !listEl) return;
 
     if (!data) {
-      sumEl.innerHTML = '<span style="color:var(--text-muted)">Priority triage temporarily unavailable. Click Re-analyze to retry.</span>';
+      sumEl.textContent = 'Priority triage temporarily unavailable. Click Re-analyze to retry.';
       if (heroEl) heroEl.innerHTML = '';
       if (toolbarEl) toolbarEl.style.display = 'none';
       listEl.innerHTML = '';
@@ -730,13 +748,13 @@
     }
 
     var providerLabel = data.llm_active
-      ? ('LLM · ' + (data.provider === 'gemini' ? 'Gemini' : 'OpenAI-compat') + ' (' + (data.model || '') + ')')
-      : ('SRE Correlation Engine (' + (data.model || 'zero-key') + ')');
+      ? ((data.provider === 'gemini' ? 'Gemini' : 'LLM') + ' · ' + (data.model || ''))
+      : 'SRE Correlation';
     if (engineEl) engineEl.textContent = providerLabel;
 
     if (postureEl && data.overall_posture) {
-      var pText = data.overall_posture === 'critical' ? 'Critical · Immediate Action'
-        : data.overall_posture === 'degraded' ? 'Degraded Posture' : 'All Systems Nominal';
+      var pText = data.overall_posture === 'critical' ? '● Critical Posture'
+        : data.overall_posture === 'degraded' ? '● Degraded Posture' : '● Nominal';
       postureEl.className = 'ai-posture-pill ' + esc(data.overall_posture);
       postureEl.textContent = pText;
       postureEl.style.display = 'inline-flex';
@@ -745,57 +763,63 @@
       genEl.textContent = fmtDate(data.generated_at);
     }
 
-    var sc = data.signal_counts || {};
-    var sigHtml = '<div class="ai-signal-strip">' +
-      '<span class="ai-sig-chip">' + (sc.critical_pods || 0) + ' crit pods</span>' +
-      '<span class="ai-sig-chip">' + (sc.warning_pods || 0) + ' warn pods</span>' +
-      '<span class="ai-sig-chip">' + (sc.open_high_tickets || 0) + ' high-prio tickets</span>' +
-      '<span class="ai-sig-chip">' + (sc.chatops_5xx || 0) + ' ChatOps 5xx</span>' +
-      '</div>';
-    sumEl.innerHTML = '<div style="flex:1;min-width:240px"><strong>Shift Handoff:</strong> ' + esc(data.executive_summary || '') + '</div>' + sigHtml;
+    sumEl.textContent = data.executive_summary || '';
 
     var items = data.priorities || [];
     if (!items.length) {
       if (heroEl) heroEl.innerHTML = '';
       if (toolbarEl) toolbarEl.style.display = 'none';
-      listEl.innerHTML = '<div class="hl-card" style="text-align:center;color:var(--status-green);font-weight:700">&#x2705; No active operational escalations across monitored pods or ticket queues.</div>';
+      listEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--status-green);font-weight:600">All monitored pods and ticket queues are nominal.</div>';
       return;
     }
 
-    // #1 Immediate Focus Spotlight Hero
+    // #1 Immediate Focus — Clean 3-Column Telemetry Grid
     var first = items[0];
     var firstSev = esc(first.priority || 'P0');
     var firstTab = first.target_tab || 'mcp';
     var firstTabName = _TAB_LABELS[firstTab] || 'Details';
-    var firstChips = '';
-    (first.sources || []).forEach(function (s) { firstChips += '<span class="ai-src-chip">' + esc(s) + '</span>'; });
-    (first.evidence || []).forEach(function (ev) { firstChips += '<span class="ai-ev-chip">' + esc(ev) + '</span>'; });
+    var firstSig = _splitStructuredSignals(first);
     var encFirstCmd = encodeURIComponent(first.recommended_action || '');
-    var linkedJiraBtn = (_hasJiraCorrelation(first) && firstTab === 'mcp')
-      ? '<button class="ai-jump-btn" onclick="jumpToCorrelatedTickets(\'' + esc(first.tool) + '\')">View Linked Tickets &rarr;</button>'
-      : '';
+
+    var firstTicketsHtml = firstSig.tickets.length
+      ? firstSig.tickets.map(function (k) {
+          return '<button type="button" class="ai-ticket-pill" onclick="event.stopPropagation();jumpToTicketKey(\'' + esc(k) + '\')">' + esc(k) + ' &#8599;</button>';
+        }).join(' ')
+      : '<span class="ai-sg-sub">No open escalation</span>';
 
     if (heroEl) {
       heroEl.innerHTML =
         '<div class="ai-focus-hero sev-' + firstSev + '">' +
           '<div class="ai-focus-ribbon">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-              '<span class="ai-focus-kicker"><span class="ai-pulse-dot"></span>Start Here &middot; #1 Engineer Focus</span>' +
+              '<span class="ai-focus-kicker"><span class="ai-pulse-dot"></span>#1 Immediate Focus</span>' +
               '<span class="ai-sev-badge ' + firstSev + '">' + firstSev + '</span>' +
               _toolBadgeHtml(first.tool) +
             '</div>' +
             '<div class="ai-cta-group">' +
-              linkedJiraBtn +
-              '<button class="ai-primary-cta" onclick="switchTab(\'' + esc(firstTab) + '\')">Investigate in ' + esc(firstTabName) + ' &rarr;</button>' +
+              '<button class="ai-primary-cta" onclick="switchTab(\'' + esc(firstTab) + '\')">Open ' + esc(firstTabName) + ' &rarr;</button>' +
             '</div>' +
           '</div>' +
           '<div class="ai-focus-title">' + esc(first.title) + '</div>' +
-          '<div class="ai-focus-impact">' + esc(first.impact_summary) + '</div>' +
-          '<div class="ai-cmd-row">' +
-            '<span class="ai-cmd-code">' + esc(first.recommended_action) + '</span>' +
-            '<button class="ai-copy-btn" onclick="copyAiAction(this, \'' + encFirstCmd + '\')">Copy Action</button>' +
+          '<div class="ai-signal-grid">' +
+            '<div class="ai-sg-col">' +
+              '<span class="ai-sg-lbl">Live Telemetry</span>' +
+              '<span class="ai-sg-val">' + esc(firstSig.telemetry) + '</span>' +
+            '</div>' +
+            '<div class="ai-sg-col">' +
+              '<span class="ai-sg-lbl">Blast Radius</span>' +
+              '<span class="ai-sg-sub">' + esc(first.impact_summary || firstSig.blast) + '</span>' +
+            '</div>' +
+            '<div class="ai-sg-col">' +
+              '<span class="ai-sg-lbl">Correlated Tickets</span>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:1px">' + firstTicketsHtml + '</div>' +
+            '</div>' +
           '</div>' +
-          (firstChips ? '<div class="ai-prio-chips">' + firstChips + '</div>' : '') +
+          '<div class="ai-cmd-row">' +
+            '<span class="ai-cmd-prefix">$</span>' +
+            '<span class="ai-cmd-code">' + esc(first.recommended_action) + '</span>' +
+            '<button class="ai-copy-btn" onclick="copyAiAction(this, \'' + encFirstCmd + '\')">Copy</button>' +
+          '</div>' +
         '</div>';
     }
 
@@ -815,45 +839,60 @@
       return it.category === 'reliability' || it.category === 'governance' || it.category === 'adoption';
     });
 
+    if (qCountEl) {
+      qCountEl.textContent = 'Queued Items (' + filteredRemaining.length + ') — click row to expand';
+    }
+
     if (!filteredRemaining.length) {
-      listEl.innerHTML = '<div style="padding:14px;text-align:center;font-size:12.5px;color:var(--text-muted);border:1px dashed var(--border-color);border-radius:10px">No additional items in this filter category.</div>';
+      listEl.innerHTML = '<div style="padding:14px;text-align:center;font-size:12px;color:var(--text-muted)">No items match this filter.</div>';
       return;
     }
 
-    var cardsHtml = '';
+    var rowsHtml = '';
     filteredRemaining.forEach(function (item) {
       var sev = esc(item.priority || 'P2');
       var tabTarget = item.target_tab || 'mcp';
       var tabName = _TAB_LABELS[tabTarget] || 'Details';
-      var chips = '';
-      (item.sources || []).forEach(function (s) { chips += '<span class="ai-src-chip">' + esc(s) + '</span>'; });
-      (item.evidence || []).forEach(function (ev) { chips += '<span class="ai-ev-chip">' + esc(ev) + '</span>'; });
+      var sig = _splitStructuredSignals(item);
       var encCmd = encodeURIComponent(item.recommended_action || '');
-      var extraTicketBtn = (_hasJiraCorrelation(item) && tabTarget === 'mcp')
-        ? '<button class="ai-jump-btn" onclick="jumpToCorrelatedTickets(\'' + esc(item.tool) + '\')">Tickets &rarr;</button>'
-        : '';
 
-      cardsHtml += '<div class="ai-prio-card sev-' + sev + '">' +
-        '<div class="ai-prio-top">' +
-          '<div class="ai-prio-head">' +
-            '<span class="ai-sev-badge ' + sev + '">#' + (item.rank || '') + ' · ' + sev + '</span>' +
-            _toolBadgeHtml(item.tool) +
-            '<span class="ai-prio-title">' + esc(item.title) + '</span>' +
+      var rightMeta = '';
+      if (sig.tickets.length) {
+        rightMeta += '<button type="button" class="ai-ticket-pill" onclick="event.stopPropagation();jumpToTicketKey(\'' + esc(sig.tickets[0]) + '\')">' + esc(sig.tickets[0]) + (sig.tickets.length > 1 ? ' +' + (sig.tickets.length - 1) : '') + '</button>';
+      } else if (item.evidence && item.evidence[0]) {
+        rightMeta += '<span>' + esc(item.evidence[0]) + '</span>';
+      }
+
+      var drawerTickets = sig.tickets.map(function (k) {
+        return '<button type="button" class="ai-ticket-pill" onclick="event.stopPropagation();jumpToTicketKey(\'' + esc(k) + '\')">' + esc(k) + ' &#8599;</button>';
+      }).join(' ');
+
+      rowsHtml += '<div class="ai-q-item sev-' + sev + '">' +
+        '<div class="ai-q-summary" onclick="toggleAiQueueRow(this)">' +
+          '<span class="ai-q-rank">#' + (item.rank || '') + '</span>' +
+          '<span class="ai-sev-badge ' + sev + '">' + sev + '</span>' +
+          '<div>' + _toolBadgeHtml(item.tool) + '</div>' +
+          '<span class="ai-q-title" title="' + esc(item.title) + '">' + esc(item.title) + '</span>' +
+          '<div class="ai-q-meta">' + rightMeta + '</div>' +
+          '<span class="ai-q-chev">&#9662;</span>' +
+        '</div>' +
+        '<div class="ai-q-drawer">' +
+          '<div class="ai-q-drawer-grid">' +
+            '<div>' + esc(item.impact_summary) + (sig.telemetry ? ' <span style="color:var(--text-muted)">(' + esc(sig.telemetry) + ')</span>' : '') + '</div>' +
+            '<div style="display:flex;align-items:center;gap:6px">' +
+              drawerTickets +
+              '<button type="button" class="ai-jump-btn" onclick="switchTab(\'' + esc(tabTarget) + '\')">Open ' + esc(tabName) + ' &rarr;</button>' +
+            '</div>' +
           '</div>' +
-          '<div style="display:flex;gap:6px;align-items:center">' +
-            extraTicketBtn +
-            '<button class="ai-jump-btn" onclick="switchTab(\'' + esc(tabTarget) + '\')">Inspect in ' + esc(tabName) + ' &rarr;</button>' +
+          '<div class="ai-cmd-row">' +
+            '<span class="ai-cmd-prefix">$</span>' +
+            '<span class="ai-cmd-code">' + esc(item.recommended_action) + '</span>' +
+            '<button type="button" class="ai-copy-btn" onclick="copyAiAction(this, \'' + encCmd + '\')">Copy</button>' +
           '</div>' +
         '</div>' +
-        '<div class="ai-prio-impact">' + esc(item.impact_summary) + '</div>' +
-        '<div class="ai-prio-action" style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
-          '<div><strong>Next Step</strong>' + esc(item.recommended_action) + '</div>' +
-          '<button class="ai-copy-btn" onclick="copyAiAction(this, \'' + encCmd + '\')">Copy</button>' +
-        '</div>' +
-        (chips ? '<div class="ai-prio-chips">' + chips + '</div>' : '') +
       '</div>';
     });
-    listEl.innerHTML = cardsHtml;
+    listEl.innerHTML = rowsHtml;
   }
 
   function loadAiPriorities(skipCache) {
@@ -924,15 +963,38 @@
   /* ── Embedded Ops AI Copilot Chat ── */
   var _opsChatHistory = [];
 
+  function _decorateInlineTokens(s) {
+    var out = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+    out = out.replace(/\[(P0|CRITICAL|BLOCKER|DEGRADED)\]/gi, '<span class="ops-inline-sev crit">$1</span>');
+    out = out.replace(/\[(P1|P2|WARNING|MAJOR|HIGH)\]/gi, '<span class="ops-inline-sev warn">$1</span>');
+    out = out.replace(/\[(P3|HEALTHY|OK|LOW|MINOR)\]/gi, '<span class="ops-inline-sev ok">$1</span>');
+    return out;
+  }
+
   function _formatChatMarkdown(text) {
-    var safe = esc(text || '');
-    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    safe = safe.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-    safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
-    return safe.split('\n').map(function (ln) {
-      if (!ln.trim()) return '<div style="height:6px"></div>';
-      return '<div>' + ln + '</div>';
-    }).join('');
+    var lines = esc(text || '').split('\n');
+    var html = '';
+    var inList = false;
+    lines.forEach(function (raw) {
+      var ln = raw.trim();
+      if (!ln) {
+        if (inList) { html += '</ul>'; inList = false; }
+        return;
+      }
+      if (/^(•|-|\*)\s+/.test(ln)) {
+        if (!inList) { html += '<ul class="ops-chat-list">'; inList = true; }
+        html += '<li>' + _decorateInlineTokens(ln.replace(/^(•|-|\*)\s+/, '')) + '</li>';
+      } else if (inList && /^\s{2,}/.test(raw)) {
+        html += '<div style="padding-left:13px;margin-top:2px;font-size:11.5px;color:var(--text-muted)">' + _decorateInlineTokens(ln) + '</div>';
+      } else {
+        if (inList) { html += '</ul>'; inList = false; }
+        html += '<div class="ops-chat-hdr-line">' + _decorateInlineTokens(ln) + '</div>';
+      }
+    });
+    if (inList) html += '</ul>';
+    return html;
   }
 
   function _appendChatMessage(role, content, citations, suggestedTab) {
@@ -973,7 +1035,7 @@
     box.innerHTML = '';
     _appendChatMessage(
       'assistant',
-      'Ready to help triage live telemetry across **12 pods**, **6 MCP services**, and **open Jira tickets** (`DEVOPS`, `EAAS`, `CLOUD`).\n• Pick a quick prompt above or ask about any ticket key, pod, assignee, or service.',
+      '**Live Telemetry Index Ready**\n• 12 pods across 6 MCP services and open Jira queues (DEVOPS, EAAS, CLOUD)\n• Ask about any ticket key (`EAAS-1402`), degraded service, or owner',
       [],
       ''
     );

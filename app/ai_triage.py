@@ -238,26 +238,29 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             if t.get("priority") in ("Blocker", "Critical", "Highest", "Major", "High")
         ][:2]
         sources = ["OpenShift Pod Health", "K8s Metrics API"]
-        evidence = [f"{len(tool_pods)} degraded pod(s)"] if len(tool_pods) > 1 else []
+        evidence: list[str] = []
 
         if pod.get("status") != "up":
-            reason = f"Pod {pod['name']} is not Running"
-            evidence.append(f"status={pod['status']}")
+            reason = f"Pod {pod['name']} not Running ({pod['status']})"
+            evidence.append(f"Status {pod['status']}")
             action = f"oc describe pod {pod['name']} -n {pod['namespace']} && oc logs {pod['name']} -n {pod['namespace']} --previous"
         elif not pod.get("ready", True) and (pod.get("restarts") or 0) >= 5:
             age_days = max((pod.get("age_hours") or 24) / 24, 0.042)
             rate = round((pod.get("restarts") or 0) / age_days, 1)
-            reason = f"Readiness probe flapping & {rate} restarts/day ({pod['memory_pct']}% mem)"
-            evidence.append(f"ready=False, restarts={pod['restarts']} ({rate}/day)")
+            reason = f"Readiness probe flapping & {pod['memory_pct']}% memory saturation"
             if pod.get("memory_pct"):
-                evidence.append(f"memory={pod['memory_mib']}/{pod['memory_limit']} MiB ({pod['memory_pct']}%)")
+                evidence.append(f"RAM {pod['memory_pct']}% ({pod['memory_mib']}/{pod['memory_limit']} MiB)")
+            evidence.append(f"{pod['restarts']} restarts ({rate}/day)")
+            evidence.append("Probe NotReady")
             action = (
-                f"oc logs {pod['name']} -n {pod['namespace']} --previous --tail=150  # inspect readiness timeouts & memory pressure"
+                f"oc logs {pod['name']} -n {pod['namespace']} --previous --tail=150"
             )
         elif (pod.get("memory_pct") or 0) > 80:
             replica_note = f" across {len(tool_pods)} replicas" if len(tool_pods) > 1 else ""
             reason = f"Memory saturation peaking at {pod['memory_pct']}%{replica_note}"
-            evidence.append(f"memory={pod['memory_mib']}/{pod['memory_limit']} MiB ({pod['memory_pct']}%)")
+            evidence.append(f"RAM {pod['memory_pct']}% ({pod['memory_mib']}/{pod['memory_limit']} MiB)")
+            if pod.get("restarts"):
+                evidence.append(f"{pod['restarts']} restarts")
             action = (
                 f"oc adm top pods -n {pod['namespace']} && oc set resources deployment/{tool}-mcp -n {pod['namespace']} --limits=memory=2Gi"
             )
@@ -265,11 +268,11 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             age_days = max((pod.get("age_hours") or 24) / 24, 0.042)
             rate = round((pod.get("restarts") or 0) / age_days, 1)
             reason = f"Elevated restart velocity ({pod['restarts']} restarts, {rate}/day)"
-            evidence.append(f"restarts={pod['restarts']} ({rate}/day)")
+            evidence.append(f"{pod['restarts']} restarts ({rate}/day)")
             action = f"oc logs {pod['name']} -n {pod['namespace']} --previous --tail=150"
 
-        if pod.get("restarts"):
-            evidence.append(f"restarts={pod['restarts']}")
+        if len(tool_pods) > 1:
+            evidence.append(f"{len(tool_pods)} replicas affected")
         calls = pod.get("daily_tool_calls") or 0
         if calls:
             sources.append("MCP Usage Logs")
@@ -279,15 +282,15 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             t_keys = [t["key"] for t in related_tickets if t.get("key")]
             covered_ticket_keys.update(t_keys)
             sources.append(f"Jira ({', '.join(t_keys)})")
-            evidence.extend(f"{t['key']}: {t['priority']}" for t in related_tickets if t.get("key"))
+            evidence.extend(f"{t['key']} ({t['priority']})" for t in related_tickets if t.get("key"))
 
         blast = (
-            f"High blast radius: {tool.upper()} MCP serves {calls} tool calls/24h"
+            f"Serves {calls} tool calls/24h in {pod['namespace']}"
             if calls >= 300
-            else f"Affects {tool.upper()} MCP availability in namespace {pod['namespace']}"
+            else f"Impacts {tool.upper()} availability in {pod['namespace']}"
         )
         if related_tickets:
-            blast += f" and correlates with {len(related_tickets)} open high-priority support ticket(s)."
+            blast += f" · correlated with {', '.join(t['key'] for t in related_tickets if t.get('key'))}."
         else:
             blast += "."
 
@@ -295,7 +298,7 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             PriorityItem(
                 rank=len(items) + 1,
                 priority=prio,
-                title=f"{tool.upper()} MCP pod {pod['health']}: {reason}",
+                title=reason,
                 tool=tool,
                 category="infrastructure",
                 sources=sources,
@@ -332,16 +335,15 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             PriorityItem(
                 rank=len(items) + 1,
                 priority=sev,
-                title=f"Triage {len(issues)} open Critical/Incident ticket(s) for {tool_name.upper()}: {top.get('summary', '')}",
+                title=f"{len(issues)} open Critical/Incident ticket{'s' if len(issues) > 1 else ''} — {top.get('summary', '')}",
                 tool=tool_name,
                 category="ticketing",
                 sources=[f"Jira ({', '.join(keys)})"] + (["MCP Usage Logs"] if calls else []),
                 impact_summary=(
-                    f"Open {top.get('type', 'issue')} backlog on {tool_name.upper()} "
-                    f"({keys[0]} opened {top.get('created', 'recently')}) awaiting engineering resolution."
+                    f"Open {top.get('type', 'issue')} backlog ({keys[0]} opened {top.get('created', 'recently')}) awaiting resolution."
                 ),
                 recommended_action=(
-                    f"Assign owner and verify reproduction for {', '.join(keys)}; link to runbook or deployment PR."
+                    f"Assign owner and verify reproduction for {', '.join(keys)}"
                 ),
                 evidence=ev,
                 target_tab=_target_jira_tab(keys),
@@ -361,7 +363,7 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
                 title=(
                     "ChatOps analytics pod degraded"
                     if unhealthy
-                    else f"Investigate {err_5xx} HTTP 5xx errors in ChatOps assistant"
+                    else f"{err_5xx} HTTP 5xx errors in ChatOps assistant (30d)"
                 ),
                 tool="chatops",
                 category="reliability",
@@ -369,8 +371,8 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
                 impact_summary=(
                     f"Impacts {chatops.get('unique_users', 0)} ChatOps assistant users across Teams and email channels."
                 ),
-                recommended_action="Inspect ChatOps pod logs for upstream MCP timeout or OAuth token errors.",
-                evidence=[f"errors_5xx={err_5xx}", f"users={chatops.get('unique_users', 0)}"],
+                recommended_action="Inspect ChatOps pod logs for upstream MCP timeout or OAuth token errors",
+                evidence=[f"{err_5xx} HTTP 5xx", f"{chatops.get('unique_users', 0)} active users"],
                 target_tab="chatops",
             )
         )
@@ -385,13 +387,13 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             PriorityItem(
                 rank=len(items) + 1,
                 priority="P3",
-                title=f"Audit {dormant} dormant Grafana accounts ({pct}% of registered users)",
+                title=f"{dormant} dormant Grafana accounts ({pct}% of registered users)",
                 tool="grafana",
                 category="governance",
                 sources=["Grafana Admin API"],
-                impact_summary=f"{graf.get('never_logged', 0)} accounts never logged in and {graf.get('inactive', 0)} are inactive >30d.",
-                recommended_action="Prune stale non-SSO viewer accounts during monthly access review.",
-                evidence=[f"dormant={dormant}/{total_graf}", f"active_7d={graf.get('active_7d', 0)}"],
+                impact_summary=f"{graf.get('never_logged', 0)} never logged in · {graf.get('inactive', 0)} inactive >30d.",
+                recommended_action="Prune stale non-SSO viewer accounts during monthly access review",
+                evidence=[f"{dormant}/{total_graf} dormant", f"{graf.get('active_7d', 0)} active (7d)"],
                 target_tab="grafana",
             )
         )
@@ -409,15 +411,13 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
 
     if not items:
         summary = (
-            f"All {counts['total_pods']} monitored MCP pods are healthy with zero high-priority ticket escalations."
+            f"All {counts['total_pods']} monitored MCP pods healthy · 0 high-priority escalations."
         )
     else:
         p0_p1 = sum(1 for i in items if i.priority in ("P0", "P1"))
-        top_title = items[0].title
         summary = (
-            f"Identified {len(items)} cross-system priorities ({p0_p1} immediate P0/P1) across "
-            f"{counts['total_pods']} pods and {counts['open_tickets']} open tickets. "
-            f"Top action: {top_title}."
+            f"{len(items)} correlated items ({p0_p1} immediate P0–P1) synthesized from "
+            f"{counts['total_pods']} pods and {counts['open_tickets']} open tickets."
         )
 
     return PriorityBriefing(
@@ -644,16 +644,16 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
             citations.append(key)
             tool = (t.get("tool") or "platform").lower()
             lines.append(
-                f"**{key}** — *{t.get('summary')}*\n"
-                f"• Status: `{t.get('status')}` · Priority: `{t.get('priority')}` · Type: `{t.get('type')}`\n"
-                f"• Tool: `{tool.upper()}` · Assignee: `{t.get('assignee', 'Unassigned')}` · Created: `{t.get('created')}`"
+                f"**{key} — {t.get('summary')}**\n"
+                f"• **Status:** {t.get('status')} · **Severity:** [{t.get('priority')}] · **Type:** {t.get('type')}\n"
+                f"• **Service:** {tool.upper()} · **Owner:** {t.get('assignee', 'Unassigned')} · **Opened:** {t.get('created')}"
             )
             matching_pods = [p for p in signals.get("degraded_pods", []) if p.get("tool") == tool]
             if matching_pods:
                 mp = matching_pods[0]
                 lines.append(
-                    f"• Correlated live pod signal: `{mp['name']}` is **{mp['health'].upper()}** "
-                    f"(memory `{mp.get('memory_pct')}%`, restarts `{mp.get('restarts')}`, ready `{mp.get('ready')}`)."
+                    f"• **Live Pod Correlation:** `{mp['name']}` is [{mp['health'].upper()}] "
+                    f"({mp.get('memory_pct')}% RAM, {mp.get('restarts')} restarts, ready={mp.get('ready')})"
                 )
         suggested_tab = "jira-eaas" if any(k.startswith(("EAAS-", "CLOUD-")) for k in mentioned_keys) else "jira"
         return OpsChatResponse(
@@ -672,21 +672,21 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
     if matched_assignee or any(w in q_low for w in ("who owns", "who is assigned", "assignee", "owners", "working on")):
         if matched_assignee:
             owned = [i for i in open_issues if str(i.get("assignee", "")).lower() == matched_assignee.lower()]
-            lines.append(f"`{matched_assignee}` currently owns **{len(owned)} open ticket(s)**:")
+            lines.append(f"**{matched_assignee}** owns **{len(owned)} open ticket(s):**")
             for t in owned[:6]:
                 citations.append(t["key"])
-                lines.append(f"• **{t['key']}** (`{t['priority']}` · `{t['status']}`) — {t['summary']}")
+                lines.append(f"• `{t['key']}` [{t['priority']}] — {t['summary']} ({t['status']})")
             suggested_tab = "jira"
         else:
             crit_open = [
                 i for i in open_issues
                 if i.get("priority") in ("Blocker", "Critical", "Highest", "Major")
             ][:6]
-            lines.append(f"Active high-priority incident & bug ownership (**{len(crit_open)} top items**):")
+            lines.append(f"**High-Priority Incident Ownership ({len(crit_open)} active):**")
             for t in crit_open:
                 citations.append(t["key"])
                 lines.append(
-                    f"• **{t['key']}** (`{t['priority']}`, `{t.get('tool', '').upper()}`) → assigned to `{t.get('assignee', 'Unassigned')}` — {t['summary']}"
+                    f"• `{t['key']}` [{t['priority']}] **{t.get('tool', '').upper()}** — {t.get('assignee', 'Unassigned')}: {t['summary']}"
                 )
             suggested_tab = "jira"
         return OpsChatResponse(
@@ -706,22 +706,22 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
         if tool == "chatops":
             ch = signals.get("chatops", {})
             unhealthy = ch.get("unhealthy_services") or []
-            status_txt = "degraded" if unhealthy else "healthy (`Running`)"
+            status_txt = "[DEGRADED]" if unhealthy else "[HEALTHY]"
             lines.append(
-                f"**ChatOps Assistant Status:** Backing pods are {status_txt} serving `{ch.get('unique_users', 0)}` active users."
+                f"**ChatOps Assistant** {status_txt} — {ch.get('unique_users', 0)} active users"
             )
             lines.append(
-                f"• Trailing 30d HTTP `5xx` count: **{ch.get('errors_5xx', 0)}** (typically triggered by upstream MCP timeouts during peak hours)."
+                f"• **HTTP 5xx (30d):** {ch.get('errors_5xx', 0)} errors (upstream MCP timeouts during peak bursts)"
             )
             suggested_tab = "chatops"
         elif tool == "grafana":
             gf = signals.get("grafana", {})
             dormant = (gf.get("inactive") or 0) + (gf.get("never_logged") or 0)
             lines.append(
-                f"**Grafana Adoption & Access:** `{gf.get('active_7d', 0)}` users active in 7d out of `{gf.get('total_users', 0)}` non-admin accounts."
+                f"**Grafana Governance** — {gf.get('active_7d', 0)} / {gf.get('total_users', 0)} active in last 7d"
             )
             lines.append(
-                f"• Governance signal: **{dormant} dormant accounts** (`{gf.get('inactive', 0)}` inactive >30d, `{gf.get('never_logged', 0)}` never logged in) eligible for access cleanup."
+                f"• **Dormant Accounts:** {dormant} eligible for review ({gf.get('inactive', 0)} inactive >30d, {gf.get('never_logged', 0)} never logged in)"
             )
             suggested_tab = "grafana"
         else:
@@ -729,19 +729,19 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
             tool_tickets = [i for i in open_issues if (i.get("tool") or "").lower() == tool]
             calls_24h = signals.get("app_calls_24h", {}).get(tool, 0)
             degraded = [p for p in tool_pods if p.get("health") != "healthy" or not p.get("ready", True)]
-            health_str = f"{len(degraded)} degraded / {len(tool_pods)} total pod(s)" if degraded else f"all {len(tool_pods)} pod(s) healthy"
-            lines.append(f"**{tool.upper()} Operational Snapshot** — {health_str} · `{calls_24h}` calls/24h:")
+            health_str = f"{len(degraded)}/{len(tool_pods)} pods degraded" if degraded else f"all {len(tool_pods)} pods healthy"
+            lines.append(f"**{tool.upper()} Snapshot** — {health_str} · {calls_24h} calls/24h")
             for p in tool_pods:
                 lines.append(
-                    f"• Pod `{p['name']}`: **{p['health'].upper()}** · mem `{p.get('memory_mib')}/{p.get('memory_limit')} MiB ({p.get('memory_pct')}%)` · restarts `{p.get('restarts')}` · ready `{p.get('ready')}`"
+                    f"• `{p['name']}` [{p['health'].upper()}] — {p.get('memory_pct')}% RAM ({p.get('memory_mib')}/{p.get('memory_limit')} MiB) · {p.get('restarts')} restarts"
                 )
             if tool_tickets:
                 lines.append(f"\n**Open {tool.upper()} Tickets ({len(tool_tickets)}):**")
                 for t in tool_tickets[:4]:
                     citations.append(t["key"])
-                    lines.append(f"• **{t['key']}** (`{t['priority']}` · `{t['type']}`) — {t['summary']} (`{t['assignee']}`)")
+                    lines.append(f"• `{t['key']}` [{t['priority']}] — {t['summary']} ({t['assignee']})")
             else:
-                lines.append(f"\n• Zero open Jira tickets currently tagged for `{tool.upper()}`.")
+                lines.append(f"\n• No open Jira tickets tagged for {tool.upper()}.")
             suggested_tab = "mcp" if degraded else ("jira-eaas" if tool in ("eaas", "ocp") else "jira")
 
         return OpsChatResponse(
@@ -761,13 +761,12 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
             if i.get("priority") in ("Blocker", "Critical", "Highest", "Major")
         ]
         lines.append(
-            f"There are **{len(open_issues)} open tickets** across `DEVOPS`, `EAAS`, and `CLOUD` "
-            f"(**{len(crit_tickets)} Critical/Major**):"
+            f"**Open Support Queue:** {len(open_issues)} open ({len(crit_tickets)} Critical/Major)"
         )
         for t in crit_tickets[:6]:
             citations.append(t["key"])
             lines.append(
-                f"• **{t['key']}** (`{t['priority']}` {t['type']} · `{t.get('tool', '').upper()}`) — {t['summary']} (Owner: `{t.get('assignee')}`)"
+                f"• `{t['key']}` [{t['priority']}] **{t.get('tool', '').upper()}** — {t['summary']} ({t.get('assignee')})"
             )
         suggested_tab = "jira"
         return OpsChatResponse(
@@ -785,15 +784,14 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
         degraded = signals.get("degraded_pods", [])
         sc = signals.get("signal_counts", {})
         lines.append(
-            f"**Fleet Posture:** `{sc.get('total_pods', 0)}` monitored pods — "
-            f"**{sc.get('critical_pods', 0)} critical**, **{sc.get('warning_pods', 0)} warning**."
+            f"**Fleet Health:** {sc.get('total_pods', 0)} pods ({sc.get('critical_pods', 0)} critical, {sc.get('warning_pods', 0)} warning)"
         )
         for p in degraded:
             citations.append(p["name"])
             lines.append(
-                f"• `{p['name']}` (`{p['tool'].upper()}`): **{p['health'].upper()}** — "
-                f"memory `{p.get('memory_mib')}/{p.get('memory_limit')} MiB ({p.get('memory_pct')}%)`, "
-                f"restarts `{p.get('restarts')}`, ready `{p.get('ready')}`, blast radius `{p.get('daily_tool_calls')} calls/24h`."
+                f"• `{p['name']}` [{p['health'].upper()}] **{p['tool'].upper()}** — "
+                f"{p.get('memory_pct')}% RAM ({p.get('memory_mib')}/{p.get('memory_limit')} MiB) · "
+                f"{p.get('restarts')} restarts · {p.get('daily_tool_calls')} calls/24h"
             )
         if not degraded:
             lines.append("• All running pods are within memory and restart-rate thresholds.")
@@ -812,9 +810,9 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
     if any(w in q_low for w in ("traffic", "usage", "call", "adoption", "busiest", "popular", "function")):
         app_calls = sorted(signals.get("app_calls_24h", {}).items(), key=lambda kv: -kv[1])
         total_24h = sum(c for _, c in app_calls)
-        lines.append(f"**MCP Traffic (Trailing 24h):** `{total_24h}` total tool invocations across `{len(app_calls)}` services:")
+        lines.append(f"**MCP Traffic (24h):** {total_24h:,} calls across {len(app_calls)} services")
         for name, cnt in app_calls:
-            lines.append(f"• `{name.upper()}`: **{cnt}** calls")
+            lines.append(f"• **{name.upper()}** — {cnt:,} calls")
         suggested_tab = "mcpusage"
         return OpsChatResponse(
             answer="\n".join(lines),
@@ -827,15 +825,15 @@ def answer_ops_question_heuristic(question: str, signals: dict, briefing: dict) 
         )
 
     # 7. Default: "What should I focus on first?" / Top Ranked Briefing
-    lines.append(briefing.get("executive_summary", "Here are the top correlated operational priorities:"))
+    lines.append("**Immediate On-Call Focus:**")
     for item in priorities[:4]:
         for src in item.get("sources", []):
             for k in _RE_TICKET_KEY.findall(src):
                 if k.upper() not in citations:
                     citations.append(k.upper())
         lines.append(
-            f"• **#{item['rank']} [{item['priority']}] {item['title']}** — {item['impact_summary']} "
-            f"Next step: `{item['recommended_action']}`"
+            f"• [{item['priority']}] **{item['tool'].upper()}** — {item['title']}\n"
+            f"  Runbook: `{item['recommended_action']}`"
         )
     suggested_tab = priorities[0]["target_tab"] if priorities else "mcp"
     return OpsChatResponse(

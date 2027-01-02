@@ -11,7 +11,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-<link rel="stylesheet" href="/static/css/dashboard.css?v=26">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=27">
 </head>
 <body>
 
@@ -149,18 +149,22 @@
   <!-- ═══════════ OVERVIEW TAB ═══════════ -->
   <div class="tab-pane active" id="pane-overview">
 
-    <!-- 1. Split Command Workspace: Ranked Priority Queue (Left) + Grounded Ops Copilot Chat (Right) -->
+    <!-- Tier 1: Compact 6-Domain Vital Signs Strip -->
+    <div class="stat-cards overview-hl-cards" id="overviewCards">
+      <div class="stat-card"><div class="sc-icon"><div class="loading-spinner"></div></div><div class="sc-label">Loading...</div></div>
+    </div>
+
+    <!-- Tier 2: Focused Command Workspace (Priority Triage + Grounded Ops Copilot) -->
     <div class="ops-workspace-grid">
       <div class="ai-triage-shell" id="aiTriageSection">
         <div class="ai-triage-hdr">
           <div class="ai-triage-title-wrap">
             <div class="ai-triage-eyebrow">
-              <span>ON-CALL BRIEF</span>
-              <span class="ai-engine-pill" id="aiEngineBadge">Initializing&hellip;</span>
               <span class="ai-posture-pill" id="aiPostureBadge" style="display:none"></span>
+              <span class="ai-engine-pill" id="aiEngineBadge">Initializing&hellip;</span>
             </div>
-            <h3 class="section-title">Where Attention Is Needed First</h3>
-            <span class="section-subtitle">Correlated priorities across Kubernetes pods, Jira incidents, MCP traffic blast-radius, and ChatOps</span>
+            <h3 class="section-title">Priority Triage</h3>
+            <span class="section-subtitle" id="aiExecSummary">Synthesizing cross-system signals&hellip;</span>
           </div>
           <div class="ai-triage-actions">
             <span class="ai-gen-time" id="aiGeneratedAt"></span>
@@ -170,23 +174,18 @@
           </div>
         </div>
 
-        <div class="ai-exec-summary" id="aiExecSummary">
-          <div class="loading-spinner"></div>
-          <span>Synthesizing priorities across monitoring and ticketing systems&hellip;</span>
-        </div>
-
-        <!-- #1 Immediate Engineer Focus -->
+        <!-- #1 Immediate Engineer Focus (Structured 3-Column Telemetry Card) -->
         <div id="aiFocusHero"></div>
 
-        <!-- Filter pills + Remaining Ranked Queue (#2..#N) -->
+        <!-- Filter pills + Compact Progressive-Disclosure Queue (#2..#N) -->
         <div class="ai-queue-toolbar" id="aiQueueToolbar" style="display:none">
-          <span class="ai-queue-label">Next in Queue</span>
+          <span class="ai-queue-label" id="aiQueueCountLabel">Next in Queue</span>
           <div class="ai-filter-pills" id="aiFilterPills">
             <button class="ai-filter-pill active" data-ai-filter="all" onclick="filterAiQueue('all')">All</button>
             <button class="ai-filter-pill" data-ai-filter="immediate" onclick="filterAiQueue('immediate')">P0–P1</button>
             <button class="ai-filter-pill" data-ai-filter="infrastructure" onclick="filterAiQueue('infrastructure')">Infra</button>
             <button class="ai-filter-pill" data-ai-filter="ticketing" onclick="filterAiQueue('ticketing')">Tickets</button>
-            <button class="ai-filter-pill" data-ai-filter="other" onclick="filterAiQueue('other')">Reliability</button>
+            <button class="ai-filter-pill" data-ai-filter="other" onclick="filterAiQueue('other')">Governance</button>
           </div>
         </div>
         <div class="ai-priority-list" id="aiPriorityList"></div>
@@ -197,18 +196,16 @@
         <div class="ops-chat-hdr">
           <div>
             <div class="ops-chat-eyebrow">Ops Copilot</div>
-            <h3 class="section-title">Ask About Issues &amp; Tickets</h3>
-            <span class="section-subtitle">Query open Jira tickets, pod saturation, owners, or traffic</span>
+            <h3 class="section-title">Ask Telemetry &amp; Tickets</h3>
           </div>
           <button class="ai-copy-btn" onclick="resetOpsChat()" title="Clear conversation">Reset</button>
         </div>
 
         <div class="ops-chat-prompts">
-          <button class="ops-prompt-chip" onclick="askOpsPrompt('What needs my attention first right now?')">Focus first?</button>
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('What needs my attention first right now?')">Top focus</button>
           <button class="ops-prompt-chip" onclick="askOpsPrompt('Show open Critical and Major Jira tickets')">Critical tickets</button>
-          <button class="ops-prompt-chip" onclick="askOpsPrompt('Why is Bitbucket degraded?')">Bitbucket status</button>
+          <button class="ops-prompt-chip" onclick="askOpsPrompt('Why is Bitbucket degraded?')">Bitbucket health</button>
           <button class="ops-prompt-chip" onclick="askOpsPrompt('Tell me about EAAS-1402')">EAAS-1402</button>
-          <button class="ops-prompt-chip" onclick="askOpsPrompt('Who owns the active incidents?')">Incident owners</button>
         </div>
 
         <div class="ops-chat-messages" id="opsChatMessages"></div>
@@ -219,7 +216,7 @@
             class="ops-chat-input"
             type="text"
             autocomplete="off"
-            placeholder="Ask about EAAS-1402, pod memory, owners, or 5xx errors..."
+            placeholder="Ask about EAAS-1402, pod memory, owners, or 5xx..."
           >
           <button type="submit" class="ops-chat-send" id="opsChatSendBtn">Ask</button>
         </form>
@@ -228,28 +225,14 @@
 
     <div class="section-divider"></div>
 
-    <!-- 2. Vital Signs Strip across all 6 connected domains -->
+    <!-- Tier 3: Aligned Subsystem Health Matrix (All 6 Domains in One Structured Table) -->
     <div class="section-header">
       <div>
-        <h3 class="section-title">Platform Vital Signs</h3>
-        <span class="section-subtitle">Click any tile to drill directly into its operational panel</span>
+        <h3 class="section-title">Subsystem Health Matrix</h3>
+        <span class="section-subtitle">Aligned posture, capacity, and active signals across all six connected operational sources</span>
       </div>
     </div>
-
-    <div class="stat-cards overview-hl-cards" id="overviewCards">
-      <div class="stat-card"><div class="sc-icon"><div class="loading-spinner"></div></div><div class="sc-label">Loading...</div></div>
-    </div>
-
-    <div class="section-divider"></div>
-
-    <!-- 3. Complete 6-Panel Coverage Matrix (Zero Signals Missed) -->
-    <div class="section-header">
-      <div>
-        <h3 class="section-title">Complete Subsystem Coverage</h3>
-        <span class="section-subtitle">Every connected monitoring, ticketing, and adoption source summarized side-by-side so nothing slips through</span>
-      </div>
-    </div>
-    <div class="overview-highlights" id="overviewHighlights">
+    <div id="overviewHighlights">
       <div class="empty-state"><div class="loading-spinner"></div></div>
     </div>
   </div>
@@ -812,6 +795,6 @@
 
 <div class="nav-backdrop" id="navBackdrop" onclick="toggleSidebar()"></div>
 <div class="toast" id="toast"></div>
-<script src="/static/js/dashboard.js?v=82"></script>
+<script src="/static/js/dashboard.js?v=83"></script>
 </body>
 </html>
