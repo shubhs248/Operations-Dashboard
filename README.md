@@ -1,11 +1,12 @@
 # Platform Operations Dashboard
 
-> A single pane of glass for a platform engineering team: real-time Kubernetes/OpenShift pod health, MCP microservice adoption analytics, support-ticket trends, and user activity — backed by FastAPI, Prometheus `/metrics` exposition, persistent SRE alerting, and a production Helm chart.
+> A single pane of glass for a platform engineering team: real-time Kubernetes/OpenShift pod health, MCP microservice adoption analytics, support-ticket trends, and **LLM-powered cross-system priority triage** — backed by FastAPI, Prometheus `/metrics` exposition, persistent SRE alerting, and a production Helm chart.
 
 <p align="left">
   <a href="https://github.com/shubhs248/Operations-Dashboard/actions/workflows/ci.yml"><img alt="CI/CD" src="https://github.com/shubhs248/Operations-Dashboard/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white">
+  <img alt="AI Triage" src="https://img.shields.io/badge/AI%20Triage-Gemini%20%7C%20OpenAI%20%7C%20Ollama-8B5CF6">
   <img alt="Helm" src="https://img.shields.io/badge/Helm-K8s%20%26%20OpenShift-0F1689?logo=helm&logoColor=white">
   <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-%2Fmetrics-E6522C?logo=prometheus&logoColor=white">
   <img alt="Demo Mode" src="https://img.shields.io/badge/Demo%20Mode-zero%20creds-22c55e">
@@ -25,17 +26,18 @@
 5. [Architecture](#architecture)
 6. [Quick Start (Demo Mode)](#quick-start-demo-mode)
 7. [Screenshots](#screenshots)
-8. [Deployment (Helm, Compose & Systemd)](#deployment-helm-compose--systemd)
-9. [Observability, Probes & Security](#observability-probes--security)
-10. [Incident Write-up & Runbook](#incident-write-up--runbook)
-11. [Dashboard Tabs](#dashboard-tabs)
-12. [Configuration (Live Mode)](#configuration-live-mode)
-13. [API Reference](#api-reference)
-14. [Health Scoring & Alerting](#health-scoring--alerting)
-15. [Day-2 Operations: Adding a New MCP Tool](#day-2-operations-adding-a-new-mcp-tool)
-16. [Testing & CI/CD Pipeline](#testing--cicd-pipeline)
-17. [Project Structure](#project-structure)
-18. [Troubleshooting](#troubleshooting)
+8. [AI / LLM Cross-System Priority Triage](#ai--llm-cross-system-priority-triage)
+9. [Deployment (Helm, Compose & Systemd)](#deployment-helm-compose--systemd)
+10. [Observability, Probes & Security](#observability-probes--security)
+11. [Incident Write-up & Runbook](#incident-write-up--runbook)
+12. [Dashboard Tabs](#dashboard-tabs)
+13. [Configuration (Live Mode)](#configuration-live-mode)
+14. [API Reference](#api-reference)
+15. [Health Scoring & Alerting](#health-scoring--alerting)
+16. [Day-2 Operations: Adding a New MCP Tool](#day-2-operations-adding-a-new-mcp-tool)
+17. [Testing & CI/CD Pipeline](#testing--cicd-pipeline)
+18. [Project Structure](#project-structure)
+19. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -55,6 +57,7 @@ There was **no unified control plane**, no historical adoption trend once pod lo
 A cloud-native operational control plane built *as a product for the platform team* (see [ADR-001](docs/adr/001-hybrid-control-plane-and-prometheus-export.md)):
 
 - **Collects** pod readiness, restart velocity, and live CPU/memory from the Kubernetes + Metrics APIs, correlates function usage from pod logs, and polls Jira, Grafana, and ChatOps APIs on distributed-locked schedules.
+- **Synthesizes ranked `P0–P3` operational priorities** at the heart of the Overview page via a multi-provider LLM Triage Engine (**Google Gemini**, **OpenAI / Ollama / LiteLLM**) with automatic fallback to a deterministic cross-signal SRE correlation engine.
 - **Persists** daily usage via monotonic `GREATEST(...)` PostgreSQL upserts so trends survive pod restarts and short log retention.
 - **Exports OpenMetrics (`/metrics`)** so upstream Prometheus / Alertmanager stacks can scrape fleet health and collector SLIs directly.
 - **Alerts** on warning/critical pods using a rate-aware health model (`restarts/day`), per-tool owner routing, persistent Redis/PostgreSQL cooldowns, and `[RESOLVED]` recovery notices.
@@ -73,6 +76,7 @@ A cloud-native operational control plane built *as a product for the platform te
 
 | Area | What this project demonstrates |
 |---|---|
+| **AIOps & LLMOps Engineering** | Multi-provider LLM triage (`gemini-helium` Interactions API + OpenAI/Ollama/LiteLLM), strict Pydantic JSON Schema grounding, zero-key SRE heuristic fallback, and LLMOps Prometheus SLIs (`platform_ops_llm_requests_total`, `platform_ops_llm_latency_seconds`, `platform_ops_priority_items`) |
 | **Kubernetes & OpenShift** | Production Helm chart, least-privilege cross-namespace `ClusterRole` + `RoleBinding`s, `NetworkPolicy`, `PodDisruptionBudget`, OpenShift `restricted-v2` SCC + `Route`, mounted projected `ServiceAccount` mTLS/CA auth |
 | **Cloud-Native Observability** | OpenMetrics `/metrics` exposition (`ServiceMonitor`), `/healthz` + `/readyz` probes, structured JSON logging (`LOG_FORMAT=json`), collector latency/error SLIs |
 | **SRE & Incident Management** | Rate-aware pod health scoring, persistent multi-worker alert cooldowns, `[RESOLVED]` notifications, blameless post-incident write-up, runbooks, and [ADR-001](docs/adr/001-hybrid-control-plane-and-prometheus-export.md) |
@@ -91,9 +95,11 @@ flowchart TB
 
     subgraph K8S_DEPLOY["FastAPI Control Plane Pod (Non-Root, ReadOnlyRootFS)"]
         R["API Routers (/api/*)"]
+        AI["AI Priority Triage Engine<br/>(P0-P3 Cross-Signal Correlation)"]
         PROBES["/healthz · /readyz · /metrics"]
         SCH["APScheduler (Distributed Lock)"]
         COL["Collectors (Configurable TLS + Retries)"]
+        R --> AI
         SCH --> COL
     end
 
@@ -103,16 +109,19 @@ flowchart TB
         COL --> C
         COL --> DB
         R --> C
+        AI --> C
     end
 
-    subgraph EXT["Upstream Systems"]
+    subgraph EXT["Upstream Systems & LLM Providers"]
         OCP["K8s / OpenShift API + Metrics API"]
         JIRA["Jira REST API"]
         GRAF["Grafana API"]
+        LLM["Gemini / OpenAI / Ollama<br/>(+ Zero-Key SRE Fallback)"]
     end
 
     FE -->|HTTP| R
     PROM["Prometheus / ServiceMonitor"] -->|Scrape| PROBES
+    AI -->|Structured JSON Schema| LLM
     COL --> OCP
     COL --> JIRA
     COL --> GRAF
@@ -174,6 +183,19 @@ All captures below are from the app running in **demo mode** with synthetic data
 
 ### Support — ticket volume & component breakdown
 ![Support — EaaS](docs/screenshots/support-eaas.png)
+
+---
+
+## AI / LLM Cross-System Priority Triage
+
+At the center of the **Overview** tab sits the **Cross-System Priority Queue** (`app/ai_triage.py`), designed to eliminate manual morning triage across disconnected tools:
+
+1. **Cross-Domain Signal Correlation:** Aggregates unhealthy Kubernetes/OpenShift pods (`critical`/`warning` status, memory saturation, restart velocity), live 24h MCP tool-call volume (**blast radius**), open Critical/Major Jira tickets for the same tool, ChatOps `5xx` error rates, and dormant Grafana accounts into a compact, token-bounded context.
+2. **Strict Schema Grounding (Anti-Hallucination):** Prompts the configured LLM to cite *only* exact pod names, metric readings, and Jira ticket keys present in the telemetry snapshot, enforcing a Pydantic v2 JSON Schema (`PriorityBriefing` / `PriorityItem`) on the response.
+3. **Multi-Provider + Zero-Key SRE Fallback (`LLM_PROVIDER=auto`):**
+   - **Google Gemini (`GEMINI_API_KEY`):** Uses the Gemini Interactions API (`gemini-helium` default) with native `response_format` JSON Schema enforcement.
+   - **OpenAI / Ollama / LiteLLM / vLLM (`LLM_API_KEY` or `LLM_BASE_URL`):** Supports any `/v1/chat/completions` endpoint (including air-gapped local Ollama at `http://localhost:11434/v1` with zero external API keys).
+   - **Deterministic SRE Correlation Engine (Zero-Key / Fallback):** When no LLM key is set — or if an upstream LLM times out or returns `5xx` — the dashboard degrades in `<5ms` to a rule-based cross-signal correlation engine and records `status="fallback"` in Prometheus (`platform_ops_llm_requests_total`).
 
 ---
 
@@ -277,6 +299,9 @@ Copy `.env.example` to `.env`, set `DEMO_MODE=false`, and configure your upstrea
 | `JIRA_BASE_URL` / `JIRA_API_TOKEN` / `JIRA_PROJECTS` | Jira REST credentials and project keys | `DEVOPS,EAAS,CLOUD` |
 | `GRAFANA_BASE_URL` / `GRAFANA_API_KEY` | Grafana user-adoption API credentials | *(blank)* |
 | `ALERT_*` | SMTP host, sender, `ALERT_OWNERS` routing map, and cooldown hours | `6h` cooldown |
+| `LLM_PROVIDER` | `auto`, `gemini`, `openai`, or `heuristic` (zero-key SRE correlation) | `auto` |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Google Gemini Interactions API key and model | `gemini-helium` |
+| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | OpenAI-compatible or local Ollama (`http://localhost:11434/v1`) endpoint | `gpt-4o-mini` |
 
 ---
 
@@ -287,6 +312,7 @@ Interactive OpenAPI docs are served at `/docs` (Swagger UI) and `/redoc`.
 | Category | Endpoints |
 |---|---|
 | **Observability** | `GET /healthz` · `GET /readyz` · `GET /metrics` · `GET /api/meta` |
+| **AI Priority Triage** | `GET /api/ai/priorities` · `POST /api/ai/priorities/refresh` · `GET /api/ai/status` |
 | **MCP Pod Health** | `GET /api/mcp/status` · `GET /api/mcp/metrics` · `GET /api/mcp/tools` |
 | **MCP Usage Analytics** | `GET /api/mcp-stats/summary` · `/daily` · `/applications` · `/functions` · `/users` · `/discover` · `/diagnostics` |
 | **Jira / Grafana / ChatOps** | `GET /api/jira/{trends,by-tool,open,issues,projects}` · `GET /api/grafana/{users,panels}` · `GET /api/chatops/{summary,activity,channels,mcp,health,diagnostics}` |
@@ -341,6 +367,7 @@ Operations-Dashboard/
 ├── .github/workflows/ci.yml          # CI/CD: Ruff, Bandit, Pytest, Helm/Kubeconform, Trivy, GHCR
 ├── app/
 │   ├── main.py                       # FastAPI lifespan, /healthz, /readyz, /metrics, /api/refresh
+│   ├── ai_triage.py                  # Multi-provider LLM & SRE heuristic cross-system priority engine
 │   ├── config.py                     # Pydantic v2 Settings
 │   ├── metrics.py                    # Prometheus registry, HTTP middleware metrics, fleet gauges
 │   ├── logging_config.py             # Structured JSON & text stdout logging
@@ -360,7 +387,7 @@ Operations-Dashboard/
 │   └── screenshots/                  # Demo-mode UI captures
 ├── static/                           # SPA frontend assets (Chart.js, CSS, favicon)
 ├── templates/dashboard.html          # Jinja2 dashboard shell
-├── tests/                            # Pytest unit & integration test suite (5 modules)
+├── tests/                            # Pytest unit & integration test suite (6 modules)
 ├── .dockerignore                     # Excludes tests, docs, git & local artifacts from build context
 ├── .env.example                      # Configuration template (DEMO_MODE=true by default)
 ├── Dockerfile                        # Multi-stage, non-root (10001:0), curl-free Python 3.12 image

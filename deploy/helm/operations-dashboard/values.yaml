@@ -67,6 +67,13 @@ config:
   alertCc: ""
   alertOwners: ""
   alertCooldownHours: 6
+  # AI / LLM Operations Priority Triage ("auto" | "gemini" | "openai" | "heuristic")
+  llmProvider: "auto"
+  geminiModel: "gemini-helium"
+  llmBaseUrl: ""
+  llmModel: "gpt-4o-mini"
+  llmCacheTtlSeconds: 300
+  llmTimeoutSeconds: 25
 
 # Sensitive credentials:
 # In production, prefer ExternalSecrets / SealedSecrets via existingSecret.
@@ -81,6 +88,8 @@ secrets:
   jiraUsername: ""
   jiraApiToken: ""
   grafanaApiKey: ""
+  geminiApiKey: ""
+  llmApiKey: ""
 
 persistence:
   enabled: false

@@ -90,23 +90,24 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Platform Operations Dashboard",
-    version="1.2.0",
+    version="1.3.0",
     lifespan=lifespan,
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 
-from app.routers import chatops_router, dashboard_router, grafana_router, jira_router, mcp_router, mcp_stats_router  # noqa: E402
+from app.routers import ai_router, chatops_router, dashboard_router, grafana_router, jira_router, mcp_router, mcp_stats_router  # noqa: E402
 
 app.include_router(dashboard_router.router)
+app.include_router(ai_router.router, prefix="/api/ai", tags=["AI Triage"])
 app.include_router(mcp_router.router, prefix="/api/mcp", tags=["MCP"])
 app.include_router(mcp_stats_router.router, prefix="/api/mcp-stats", tags=["MCP Stats"])
 app.include_router(jira_router.router, prefix="/api/jira", tags=["Jira"])
 app.include_router(grafana_router.router, prefix="/api/grafana", tags=["Grafana"])
 app.include_router(chatops_router.router, prefix="/api/chatops", tags=["ChatOps"])
 
-_NO_STORE_PATHS = {"/healthz", "/readyz", "/metrics", "/api/refresh"}
+_NO_STORE_PATHS = {"/healthz", "/readyz", "/metrics", "/api/refresh", "/api/ai/priorities/refresh"}
 
 
 @app.middleware("http")
@@ -172,16 +173,19 @@ def prometheus_metrics():
 
 @app.get("/api/meta")
 def meta():
-    return {"demo_mode": get_settings().demo_mode, "version": "1.2.0"}
+    return {"demo_mode": get_settings().demo_mode, "version": "1.3.0"}
 
 
 @app.post("/api/refresh")
 def force_refresh(_admin: bool = Depends(verify_admin_key)):
     enforce_refresh_rate_limit()
+    cache_delete_ai = True
     settings = get_settings()
     if settings.demo_mode:
         from app.demo_data import seed_demo_cache
         seed_demo_cache()
+        from app.ai_triage import generate_priority_briefing
+        generate_priority_briefing(force=True)
         return {"success": True, "errors": [], "demo": True}
 
     from app import ocp_token_manager
@@ -220,6 +224,13 @@ def force_refresh(_admin: bool = Depends(verify_admin_key)):
                 future.result()
             except Exception as e:
                 errors.append(f"{name}: {e}")
+
+    if cache_delete_ai:
+        try:
+            from app.ai_triage import generate_priority_briefing
+            generate_priority_briefing(force=True)
+        except Exception as e:
+            logger.warning("AI priority refresh after collection failed: %s", e)
 
     return {"success": len(errors) == 0, "errors": errors}
 

@@ -124,6 +124,7 @@ jobs:
           done
           curl -sf http://127.0.0.1:9200/healthz | grep -q '"ok"'
           curl -sf http://127.0.0.1:9200/readyz | grep -q '"ready"'
+          curl -sf http://127.0.0.1:9200/api/ai/priorities | grep -q '"P0"'
           curl -sf http://127.0.0.1:9200/metrics | grep -q 'platform_ops_up 1.0'
           docker rm -f ops-smoke
 

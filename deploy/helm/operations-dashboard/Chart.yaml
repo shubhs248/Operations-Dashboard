@@ -2,8 +2,8 @@ apiVersion: v2
 name: operations-dashboard
 description: Helm chart for Platform Operations Dashboard — Kubernetes/OpenShift MCP fleet health, adoption analytics, and SRE alerting control plane.
 type: application
-version: 1.2.0
-appVersion: "1.2.0"
+version: 1.3.0
+appVersion: "1.3.0"
 keywords:
   - kubernetes
   - openshift

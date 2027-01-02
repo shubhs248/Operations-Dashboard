@@ -18,6 +18,10 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("ALERT_DEFAULT_TO", "oncall@example.com")
     monkeypatch.setenv("ALERT_OWNERS", "nexus:nexus-owner@example.com")
     monkeypatch.setenv("ALERT_COOLDOWN_HOURS", "6")
+    monkeypatch.setenv("LLM_PROVIDER", "auto")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("LLM_API_KEY", "")
+    monkeypatch.setenv("LLM_BASE_URL", "")
 
     config.get_settings.cache_clear()
     monkeypatch.setattr(database, "_data_dir", str(tmp_path))

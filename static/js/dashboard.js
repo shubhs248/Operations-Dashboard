@@ -363,7 +363,15 @@
   function _exportOverview() {
     var mcpQs = _getMcpFilterQS();
     var qs = _getFilterQS();
-    Promise.all([api('/api/mcp-stats/summary' + mcpQs), api('/api/mcp-stats/applications' + mcpQs), api('/api/mcp-stats/users' + mcpQs), api('/api/grafana/users'), api('/api/jira/open' + qs), api('/api/mcp/metrics')])
+    Promise.all([
+      api('/api/mcp-stats/summary' + mcpQs),
+      api('/api/mcp-stats/applications' + mcpQs),
+      api('/api/mcp-stats/users' + mcpQs),
+      api('/api/grafana/users'),
+      api('/api/jira/open' + qs),
+      api('/api/mcp/metrics'),
+      api('/api/ai/priorities')
+    ])
       .then(function (res) {
         var mcpStats = res[0] || {};
         var mcpApps = (res[1] || {}).applications || [];
@@ -371,6 +379,7 @@
         var grafana = res[3] || {};
         var jira = (res[4] || {}).open_summary || {};
         var mcp = res[5] || {};
+        var ai = res[6] || {};
         var humanUsers = mcpUsers.filter(function (u) { return !_isServiceAccount(u.username); });
 
         var rows = [['=== EXECUTIVE SUMMARY ===']];
@@ -384,6 +393,14 @@
         rows.push(['Jira Open Issues', jira.open || 0]);
         rows.push(['Jira Resolved', jira.resolved || 0]);
         rows.push([]);
+        if (ai.priorities && ai.priorities.length) {
+          rows.push(['=== AI TRIAGED PRIORITY QUEUE (' + (ai.provider || 'heuristic') + ' / ' + (ai.model || '') + ') ===']);
+          rows.push(['Rank', 'Priority', 'Tool', 'Title', 'Impact', 'Recommended Action', 'Sources']);
+          ai.priorities.forEach(function (p) {
+            rows.push([p.rank, p.priority, p.tool, p.title, p.impact_summary, p.recommended_action, (p.sources || []).join('; ')]);
+          });
+          rows.push([]);
+        }
         rows.push(['=== POD HEALTH ===']);
         rows.push(['Total Pods', mcp.total_pods || 0]);
         rows.push(['Healthy', mcp.healthy_pods || 0]);
@@ -404,6 +421,7 @@
 
   /* ── OVERVIEW TAB ── */
   function loadOverview() {
+    loadAiPriorities(false);
     var mcpQs = _getMcpFilterQS();
     var globalQs = _getFilterQS();
     Promise.all([
@@ -516,6 +534,139 @@
       '<div class="sc-label">' + esc(label) + '</div>' +
       (delta ? '<div class="sc-delta">' + esc(delta) + '</div>' : '') + '</div>';
   }
+
+  var _TAB_LABELS = {
+    mcp: 'Fleet Health',
+    mcpusage: 'Tool Adoption',
+    jira: 'Support · Tools',
+    'jira-eaas': 'Support · EaaS',
+    grafana: 'Grafana',
+    chatops: 'ChatOps'
+  };
+
+  function _renderAiPriorities(data) {
+    var engineEl = document.getElementById('aiEngineBadge');
+    var postureEl = document.getElementById('aiPostureBadge');
+    var genEl = document.getElementById('aiGeneratedAt');
+    var sumEl = document.getElementById('aiExecSummary');
+    var listEl = document.getElementById('aiPriorityList');
+    if (!sumEl || !listEl) return;
+
+    if (!data) {
+      sumEl.innerHTML = '<span style="color:var(--text-muted)">Priority triage temporarily unavailable. Click Re-analyze to retry.</span>';
+      listEl.innerHTML = '';
+      return;
+    }
+
+    var providerLabel = data.llm_active
+      ? ('LLM · ' + (data.provider === 'gemini' ? 'Gemini' : 'OpenAI-compat') + ' (' + (data.model || '') + ')')
+      : ('SRE Correlation Engine (' + (data.model || 'zero-key') + ')');
+    if (engineEl) engineEl.textContent = providerLabel;
+
+    if (postureEl && data.overall_posture) {
+      var pText = data.overall_posture === 'critical' ? 'Critical Action Required'
+        : data.overall_posture === 'degraded' ? 'Degraded Posture' : 'All Systems Nominal';
+      postureEl.className = 'ai-posture-pill ' + esc(data.overall_posture);
+      postureEl.textContent = pText;
+      postureEl.style.display = 'inline-flex';
+    }
+    if (genEl && data.generated_at) {
+      genEl.textContent = fmtDate(data.generated_at);
+    }
+
+    var sc = data.signal_counts || {};
+    var sigHtml = '<div class="ai-signal-strip">' +
+      '<span class="ai-sig-chip">' + (sc.critical_pods || 0) + ' crit pods</span>' +
+      '<span class="ai-sig-chip">' + (sc.warning_pods || 0) + ' warn pods</span>' +
+      '<span class="ai-sig-chip">' + (sc.open_high_tickets || 0) + ' high-prio tickets</span>' +
+      '<span class="ai-sig-chip">' + (sc.chatops_5xx || 0) + ' ChatOps 5xx</span>' +
+      '</div>';
+    sumEl.innerHTML = '<div style="flex:1;min-width:240px">' + esc(data.executive_summary || '') + '</div>' + sigHtml;
+
+    var items = data.priorities || [];
+    if (!items.length) {
+      listEl.innerHTML = '<div class="hl-card" style="text-align:center;color:var(--status-green);font-weight:700">&#x2705; No active operational escalations across monitored pods or ticket queues.</div>';
+      return;
+    }
+
+    var cardsHtml = '';
+    items.forEach(function (item) {
+      var sev = esc(item.priority || 'P2');
+      var tabTarget = item.target_tab || 'mcp';
+      var tabName = _TAB_LABELS[tabTarget] || 'Details';
+      var chips = '';
+      (item.sources || []).forEach(function (s) {
+        chips += '<span class="ai-src-chip">' + esc(s) + '</span>';
+      });
+      (item.evidence || []).forEach(function (ev) {
+        chips += '<span class="ai-ev-chip">' + esc(ev) + '</span>';
+      });
+
+      cardsHtml += '<div class="ai-prio-card sev-' + sev + '">' +
+        '<div class="ai-prio-top">' +
+          '<div class="ai-prio-head">' +
+            '<span class="ai-sev-badge ' + sev + '">#' + (item.rank || '') + ' · ' + sev + '</span>' +
+            _toolBadgeHtml(item.tool) +
+            '<span class="ai-prio-title">' + esc(item.title) + '</span>' +
+          '</div>' +
+          '<button class="ai-jump-btn" onclick="switchTab(\'' + esc(tabTarget) + '\')">Inspect in ' + esc(tabName) + ' &rarr;</button>' +
+        '</div>' +
+        '<div class="ai-prio-impact">' + esc(item.impact_summary) + '</div>' +
+        '<div class="ai-prio-action"><strong>Action</strong>' + esc(item.recommended_action) + '</div>' +
+        (chips ? '<div class="ai-prio-chips">' + chips + '</div>' : '') +
+      '</div>';
+    });
+    listEl.innerHTML = cardsHtml;
+  }
+
+  function loadAiPriorities(skipCache) {
+    var path = '/api/ai/priorities';
+    if (!skipCache && _apiCache[path] && _apiCache[path].exp > Date.now()) {
+      _renderAiPriorities(_apiCache[path].data);
+      return;
+    }
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 30000);
+    fetch(API + path, { signal: controller.signal })
+      .then(function (r) { clearTimeout(timer); return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data) _apiCache[path] = { data: data, exp: Date.now() + _apiCacheTTL };
+        _renderAiPriorities(data);
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        _renderAiPriorities(null);
+      });
+  }
+
+  window.refreshAiPriorities = function () {
+    var btn = document.getElementById('aiRefreshBtn');
+    if (btn) btn.disabled = true;
+    fetch(API + '/api/ai/priorities/refresh', { method: 'POST' })
+      .then(function (r) {
+        if (r.status === 429) {
+          showToast('Re-analysis cooldown active (wait 10s)', 'error');
+          return null;
+        }
+        if (r.status === 401) {
+          showToast('ADMIN_API_KEY required to force refresh', 'error');
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (btn) btn.disabled = false;
+        if (data) {
+          _apiCache['/api/ai/priorities'] = { data: data, exp: Date.now() + _apiCacheTTL };
+          _renderAiPriorities(data);
+          showToast('Priorities re-analyzed (' + (data.model || data.provider) + ')', 'success');
+        }
+      })
+      .catch(function () {
+        if (btn) btn.disabled = false;
+        showToast('Failed to re-analyze priorities', 'error');
+      });
+  };
 
 
   /* ── MCP TAB ── */

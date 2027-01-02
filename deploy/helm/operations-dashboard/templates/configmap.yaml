@@ -32,3 +32,9 @@ data:
   ALERT_CC: {{ .Values.config.alertCc | quote }}
   ALERT_OWNERS: {{ .Values.config.alertOwners | quote }}
   ALERT_COOLDOWN_HOURS: {{ .Values.config.alertCooldownHours | quote }}
+  LLM_PROVIDER: {{ .Values.config.llmProvider | quote }}
+  GEMINI_MODEL: {{ .Values.config.geminiModel | quote }}
+  LLM_BASE_URL: {{ .Values.config.llmBaseUrl | quote }}
+  LLM_MODEL: {{ .Values.config.llmModel | quote }}
+  LLM_CACHE_TTL_SECONDS: {{ .Values.config.llmCacheTtlSeconds | quote }}
+  LLM_TIMEOUT_SECONDS: {{ .Values.config.llmTimeoutSeconds | quote }}

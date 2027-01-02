@@ -13,7 +13,7 @@ import random
 from datetime import datetime, timezone, timedelta
 
 from app import cache
-from app.metrics import DEMO_MODE_GAUGE, update_fleet_metrics
+from app.metrics import DEMO_MODE_GAUGE, update_fleet_metrics, update_priority_metrics
 
 # Effectively "never expires" during a demo session.
 _TTL = 10 * 365 * 24 * 3600
@@ -348,3 +348,17 @@ def seed_demo_cache():
 
     DEMO_MODE_GAUGE.set(1)
     update_fleet_metrics(servers)
+    from app.ai_triage import (
+        AI_CACHE_KEY,
+        build_heuristic_briefing,
+        collect_cross_system_signals,
+        resolve_provider,
+    )
+    cache.delete(AI_CACHE_KEY)
+    baseline = build_heuristic_briefing(
+        collect_cross_system_signals(),
+        provider_label="demo_heuristic",
+    ).model_dump()
+    update_priority_metrics(baseline["priorities"])
+    if resolve_provider()[0] == "heuristic":
+        cache.set(AI_CACHE_KEY, baseline, ttl=_TTL)

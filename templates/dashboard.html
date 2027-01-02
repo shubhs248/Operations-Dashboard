@@ -11,7 +11,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-<link rel="stylesheet" href="/static/css/dashboard.css?v=22">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=23">
 </head>
 <body>
 
@@ -88,7 +88,7 @@
 
     <div class="side-foot">
       <span id="demoBadge" style="display:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.6px;background:var(--accent-primary-soft);color:var(--accent-primary);border:1px solid var(--accent-primary)">● DEMO DATA</span>
-      <div class="side-ver">v1.2.0</div>
+      <div class="side-ver">v1.3.0</div>
     </div>
   </aside>
 
@@ -157,6 +157,36 @@
 
     <div class="stat-cards overview-hl-cards" id="overviewCards">
       <div class="stat-card"><div class="sc-icon"><div class="loading-spinner"></div></div><div class="sc-label">Loading...</div></div>
+    </div>
+
+    <div class="section-divider"></div>
+
+    <!-- AI / LLM Cross-System Priority Triage -->
+    <div class="ai-triage-shell" id="aiTriageSection">
+      <div class="ai-triage-hdr">
+        <div class="ai-triage-title-wrap">
+          <div class="ai-triage-eyebrow">
+            <span class="ai-spark">&#x2726;</span> AI OPERATIONS TRIAGE
+            <span class="ai-engine-pill" id="aiEngineBadge">Initializing&hellip;</span>
+            <span class="ai-posture-pill" id="aiPostureBadge" style="display:none"></span>
+          </div>
+          <h3 class="section-title">Cross-System Priority Queue</h3>
+          <span class="section-subtitle">Correlates Kubernetes/OpenShift pod telemetry, Jira incidents, MCP traffic blast-radius, and ChatOps health into ranked actions</span>
+        </div>
+        <div class="ai-triage-actions">
+          <span class="ai-gen-time" id="aiGeneratedAt"></span>
+          <button class="ai-refresh-btn" id="aiRefreshBtn" onclick="refreshAiPriorities()">
+            <span id="aiRefreshIcon">&#x21bb;</span> Re-analyze
+          </button>
+        </div>
+      </div>
+
+      <div class="ai-exec-summary" id="aiExecSummary">
+        <div class="loading-spinner"></div>
+        <span>Synthesizing priorities across monitoring and ticketing systems&hellip;</span>
+      </div>
+
+      <div class="ai-priority-list" id="aiPriorityList"></div>
     </div>
 
     <div class="section-divider"></div>
@@ -718,8 +748,8 @@
   </div>
 
   <div class="footer">
-    <span style="opacity:.7">Platform Ops Console</span> &mdash; v1.1 &bull; demo build
-    <div style="margin-top:6px;font-size:10px;letter-spacing:.5px;text-transform:uppercase;opacity:.4">Continuous monitoring &bull; Rate-aware health &bull; Adoption insights</div>
+    <span style="opacity:.7">Platform Ops Console</span> &mdash; v1.3.0
+    <div style="margin-top:6px;font-size:10px;letter-spacing:.5px;text-transform:uppercase;opacity:.4">AI priority triage &bull; Rate-aware pod health &bull; Adoption insights</div>
   </div>
 
     </main>
@@ -728,6 +758,6 @@
 
 <div class="nav-backdrop" id="navBackdrop" onclick="toggleSidebar()"></div>
 <div class="toast" id="toast"></div>
-<script src="/static/js/dashboard.js?v=78"></script>
+<script src="/static/js/dashboard.js?v=79"></script>
 </body>
 </html>

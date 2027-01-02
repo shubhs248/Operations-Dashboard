@@ -68,6 +68,18 @@ class Settings(BaseSettings):
     alert_owners: str = ""
     alert_cooldown_hours: int = 6
 
+    # AI / LLM Priority Triage Engine (multi-provider + zero-key heuristic fallback)
+    # llm_provider: "auto" | "gemini" | "openai" | "heuristic"
+    llm_provider: str = "auto"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-helium"
+    gemini_api_base_url: str = "https://generativelanguage.googleapis.com/v1"
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: int = 25
+    llm_cache_ttl_seconds: int = 300
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -103,6 +103,26 @@ OCP_TOKEN_VALID = Gauge(
     registry=REGISTRY,
 )
 
+LLM_REQUESTS_TOTAL = Counter(
+    "platform_ops_llm_requests_total",
+    "Total AI priority triage syntheses by provider, model, and outcome.",
+    ["provider", "model", "status"],
+    registry=REGISTRY,
+)
+LLM_LATENCY_SECONDS = Histogram(
+    "platform_ops_llm_latency_seconds",
+    "Latency of AI priority triage generation in seconds.",
+    ["provider", "model"],
+    buckets=(0.01, 0.1, 0.5, 1.0, 2.5, 5.0, 10.0, 25.0),
+    registry=REGISTRY,
+)
+PRIORITY_ITEMS_GAUGE = Gauge(
+    "platform_ops_priority_items",
+    "Current count of prioritized operational items by severity (P0-P3).",
+    ["priority"],
+    registry=REGISTRY,
+)
+
 APP_UP.set(1)
 
 
@@ -152,6 +172,17 @@ def update_fleet_metrics(servers: list[dict]):
 
     for (tool, state), val in counts.items():
         MCP_PODS_BY_HEALTH.labels(tool=tool, health=state).set(val)
+
+
+def update_priority_metrics(priorities: list[dict]):
+    """Export current P0-P3 action queue counts to Prometheus."""
+    counts = {"P0": 0, "P1": 0, "P2": 0, "P3": 0}
+    for item in priorities:
+        sev = str(item.get("priority", "")).upper()
+        if sev in counts:
+            counts[sev] += 1
+    for sev, val in counts.items():
+        PRIORITY_ITEMS_GAUGE.labels(priority=sev).set(val)
 
 
 def render_prometheus_metrics() -> tuple[bytes, str]:
