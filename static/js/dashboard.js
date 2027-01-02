@@ -38,16 +38,16 @@
   var chartLeg = _cc.chartLeg;
   var gridLine = _cc.gridLine;
   var tickColor = _cc.tickColor;
-  var PAL = ['#6e7bf2', '#4a8df6', '#2bb5a0', '#8d7af0', '#d99b38', '#5680b8', '#c96b7c', '#64748b', '#7b8cde', '#3f9d8b'];
+  var PAL = ['#60a5fa', '#818cf8', '#2dd4bf', '#a78bfa', '#38bdf8', '#fbbf24', '#fb7185', '#64748b', '#5eead4', '#93c5fd'];
 
   var TOOL_COLORS = {
-    nexus:       { bg: '#4a8df6', text: '#4a8df6', soft: 'rgba(74,141,246,.13)', border: 'rgba(74,141,246,.28)' },
-    jenkins:     { bg: '#d9824c', text: '#d9824c', soft: 'rgba(217,130,76,.13)', border: 'rgba(217,130,76,.28)' },
-    ocp:         { bg: '#c96b7c', text: '#d47486', soft: 'rgba(201,107,124,.13)', border: 'rgba(201,107,124,.28)' },
-    bitbucket:   { bg: '#3e9eb5', text: '#46b0c9', soft: 'rgba(62,158,181,.13)', border: 'rgba(62,158,181,.28)' },
-    eaas:        { bg: '#8577e6', text: '#9488ee', soft: 'rgba(133,119,230,.13)', border: 'rgba(133,119,230,.28)' },
-    artifactory: { bg: '#2bb5a0', text: '#2bb5a0', soft: 'rgba(43,181,160,.13)', border: 'rgba(43,181,160,.28)' },
-    _default:    { bg: '#64748b', text: '#8b97aa', soft: 'rgba(100,116,139,.13)', border: 'rgba(100,116,139,.28)' }
+    nexus:       { bg: '#38bdf8', text: '#38bdf8', soft: 'rgba(56,189,248,.13)', border: 'rgba(56,189,248,.28)' },
+    jenkins:     { bg: '#f59e0b', text: '#fbbf24', soft: 'rgba(245,158,11,.13)', border: 'rgba(245,158,11,.28)' },
+    ocp:         { bg: '#fb7185', text: '#fb7185', soft: 'rgba(251,113,133,.13)', border: 'rgba(251,113,133,.28)' },
+    bitbucket:   { bg: '#60a5fa', text: '#60a5fa', soft: 'rgba(96,165,250,.13)', border: 'rgba(96,165,250,.28)' },
+    eaas:        { bg: '#818cf8', text: '#a5b4fc', soft: 'rgba(129,140,248,.14)', border: 'rgba(129,140,248,.30)' },
+    artifactory: { bg: '#2dd4bf', text: '#2dd4bf', soft: 'rgba(45,212,191,.13)', border: 'rgba(45,212,191,.28)' },
+    _default:    { bg: '#64748b', text: '#94a3b8', soft: 'rgba(100,116,139,.13)', border: 'rgba(100,116,139,.28)' }
   };
 
   function _toolColor(name) {
@@ -1033,7 +1033,7 @@
   }
 
   /* ── MCP TAB ── */
-  var _HEALTH_COLORS = { healthy: '#22c58b', warning: '#dfa33a', critical: '#e55365' };
+  var _HEALTH_COLORS = { healthy: '#34d399', warning: '#fbbf24', critical: '#fb7185' };
 
   var _mcpPodRetryCount = 0;
   var _mcpPodRetryMax = 6;
@@ -1082,7 +1082,7 @@
   function _usageBar(used, limit, unit, color, fmtUsed, fmtLim) {
     if (used == null) return '<span style="color:var(--text-muted);font-size:11px">\u2014</span>';
     var pct = limit ? Math.min(Math.round(used / limit * 100), 100) : 0;
-    var barColor = pct > 90 ? 'var(--status-red)' : pct > 70 ? 'var(--status-yellow)' : (color || 'var(--accent-primary)');
+    var barColor = pct > 90 ? 'var(--bar-grad-crit)' : pct > 75 ? 'var(--bar-grad-warn)' : (color || 'var(--bar-grad-ok)');
     var usedStr = fmtUsed ? fmtUsed(used) : String(used);
     var limStr = fmtLim ? fmtLim(limit) : String(limit);
     var detail = usedStr + (unit || '') + (limit ? ' / ' + limStr + (unit || '') : '');
@@ -1211,7 +1211,7 @@
     _destroyChart('chartMcpMemory');
     var memColors = names.map(function (n, i) {
       var p = memPcts[i];
-      return p > 90 ? 'var(--status-red)' : p > 70 ? 'var(--status-yellow)' : _toolColor(n).bg;
+      return p > 90 ? _HEALTH_COLORS.critical : p > 75 ? _HEALTH_COLORS.warning : _toolColor(n).bg;
     });
     _charts.chartMcpMemory = new Chart(document.getElementById('chartMcpMemory'), {
       type: 'bar',
