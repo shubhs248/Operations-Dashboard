@@ -50,7 +50,7 @@ def test_demo_mode_dashboard_and_api_endpoints():
         status_resp = client.get("/api/mcp/status?days=1")
         assert status_resp.status_code == 200
         payload = status_resp.json()
-        assert payload["summary"]["total_pods"] == 6
+        assert payload["summary"]["total_pods"] == 12
         assert payload["summary"]["warning_pods"] >= 1
         assert payload["summary"]["critical_pods"] >= 1
 

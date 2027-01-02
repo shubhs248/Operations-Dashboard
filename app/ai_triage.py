@@ -214,13 +214,22 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
     counts = signals["signal_counts"]
 
     # 1. Correlate unhealthy Kubernetes/OpenShift pods with live call blast-radius & open Jira tickets
-    sorted_pods = sorted(
-        signals.get("degraded_pods", []),
-        key=lambda p: (0 if p["health"] == "critical" else 1, -(p.get("daily_tool_calls") or 0)),
+    # Group degraded pods by tool so multi-replica saturation produces one cohesive priority item per service
+    pods_by_tool: dict[str, list[dict]] = {}
+    for p in signals.get("degraded_pods", []):
+        pods_by_tool.setdefault(p["tool"], []).append(p)
+
+    sorted_tool_groups = sorted(
+        pods_by_tool.items(),
+        key=lambda kv: (
+            0 if any(p["health"] == "critical" or p["status"] != "up" for p in kv[1]) else 1,
+            -(kv[1][0].get("daily_tool_calls") or 0),
+        ),
     )
-    for pod in sorted_pods:
-        tool = pod["tool"]
-        is_crit = pod["health"] == "critical" or pod["status"] != "up"
+    for tool, tool_pods in sorted_tool_groups:
+        tool_pods.sort(key=lambda p: (0 if p["health"] == "critical" else 1, -(p.get("memory_pct") or 0)))
+        pod = tool_pods[0]
+        is_crit = any(p["health"] == "critical" or p["status"] != "up" for p in tool_pods)
         prio: Literal["P0", "P1"] = "P0" if is_crit else "P1"
 
         related_tickets = [
@@ -228,25 +237,35 @@ def build_heuristic_briefing(signals: dict, provider_label: str = "heuristic") -
             if t.get("priority") in ("Blocker", "Critical", "Highest", "Major", "High")
         ][:2]
         sources = ["OpenShift Pod Health", "K8s Metrics API"]
-        evidence = []
+        evidence = [f"{len(tool_pods)} degraded pod(s)"] if len(tool_pods) > 1 else []
 
         if pod.get("status") != "up":
             reason = f"Pod {pod['name']} is not Running"
             evidence.append(f"status={pod['status']}")
-            action = f"Inspect pod events and container crash logs in {pod['namespace']} (`oc describe pod {pod['name']} -n {pod['namespace']}`)."
+            action = f"oc describe pod {pod['name']} -n {pod['namespace']} && oc logs {pod['name']} -n {pod['namespace']} --previous"
+        elif not pod.get("ready", True) and (pod.get("restarts") or 0) >= 5:
+            age_days = max((pod.get("age_hours") or 24) / 24, 0.042)
+            rate = round((pod.get("restarts") or 0) / age_days, 1)
+            reason = f"Readiness probe flapping & {rate} restarts/day ({pod['memory_pct']}% mem)"
+            evidence.append(f"ready=False, restarts={pod['restarts']} ({rate}/day)")
+            if pod.get("memory_pct"):
+                evidence.append(f"memory={pod['memory_mib']}/{pod['memory_limit']} MiB ({pod['memory_pct']}%)")
+            action = (
+                f"oc logs {pod['name']} -n {pod['namespace']} --previous --tail=150  # inspect readiness timeouts & memory pressure"
+            )
         elif (pod.get("memory_pct") or 0) > 80:
-            reason = f"Memory saturation at {pod['memory_pct']}%"
+            replica_note = f" across {len(tool_pods)} replicas" if len(tool_pods) > 1 else ""
+            reason = f"Memory saturation peaking at {pod['memory_pct']}%{replica_note}"
             evidence.append(f"memory={pod['memory_mib']}/{pod['memory_limit']} MiB ({pod['memory_pct']}%)")
             action = (
-                f"Capture heap/memory profile on {pod['name']} and raise container memory limit "
-                f"above {pod['memory_limit']} MiB in {pod['namespace']} deployment spec."
+                f"oc adm top pods -n {pod['namespace']} && oc set resources deployment/{tool}-mcp -n {pod['namespace']} --limits=memory=2Gi"
             )
         else:
             age_days = max((pod.get("age_hours") or 24) / 24, 0.042)
             rate = round((pod.get("restarts") or 0) / age_days, 1)
             reason = f"Elevated restart velocity ({pod['restarts']} restarts, {rate}/day)"
             evidence.append(f"restarts={pod['restarts']} ({rate}/day)")
-            action = f"Fetch previous container termination logs (`oc logs {pod['name']} -n {pod['namespace']} --previous`) and verify liveness probe thresholds."
+            action = f"oc logs {pod['name']} -n {pod['namespace']} --previous --tail=150"
 
         if pod.get("restarts"):
             evidence.append(f"restarts={pod['restarts']}")
